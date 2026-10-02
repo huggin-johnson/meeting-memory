@@ -1,4 +1,11 @@
-import { MeetingState, TranscriptTurn, Intervention, FumbleEvent } from './meeting';
+import {
+  MeetingState,
+  TranscriptTurn,
+  Intervention,
+  FumbleEvent,
+  MeetingPrepBrief,
+  ContextChunk,
+} from './meeting';
 
 export interface HudSettings {
   alwaysOnTop: boolean;
@@ -38,12 +45,18 @@ export const IPC_CHANNELS = {
 
   // Meeting Lifecycle & Controls
   MEETING_GET_STATE: 'meeting:get-state',
+  MEETING_CREATE: 'meeting:create',
   MEETING_START: 'meeting:start',
   MEETING_PAUSE: 'meeting:pause',
   MEETING_RESUME: 'meeting:resume',
   MEETING_STOP: 'meeting:stop',
   MEETING_DISCARD_SESSION: 'meeting:discard-session',
   MEETING_TRIGGER_FALLBACK: 'meeting:trigger-fallback',
+
+  // Context & Preparation Controls
+  MEETING_PARSE_DOCUMENT: 'meeting:parse-document',
+  MEETING_ADD_CONTEXT_TEXT: 'meeting:add-context-text',
+  MEETING_GET_PREP_BRIEF: 'meeting:get-prep-brief',
 
   // Push notifications (Main -> Renderer)
   ON_MEETING_STATE_UPDATE: 'meeting:state-updated',
@@ -54,6 +67,14 @@ export const IPC_CHANNELS = {
 } as const;
 
 export type IpcChannels = typeof IPC_CHANNELS;
+
+export interface CreateMeetingRequest {
+  title: string;
+  objective: string;
+  agenda?: string[];
+  contextText?: string;
+  contextFiles?: string[];
+}
 
 /**
  * Interface exposed on window.meetingMemory in preload
@@ -72,12 +93,18 @@ export interface MeetingMemoryApi {
 
   // Meeting controls
   getMeetingState: () => Promise<MeetingState>;
+  createMeeting: (data: CreateMeetingRequest) => Promise<MeetingPrepBrief>;
   startMeeting: (meetingId?: string) => Promise<MeetingState>;
   pauseMeeting: () => Promise<MeetingState>;
   resumeMeeting: () => Promise<MeetingState>;
   stopMeeting: () => Promise<MeetingState>;
   discardSession: () => Promise<boolean>;
   triggerFallback: () => Promise<Intervention | null>;
+
+  // Context preparation operations
+  parseContextFile: (filePath: string) => Promise<ContextChunk[]>;
+  addContextText: (text: string, sourceName?: string) => Promise<ContextChunk[]>;
+  getPrepBrief: (meetingId?: string) => Promise<MeetingPrepBrief | null>;
 
   // Event subscriptions (strictly typed teardown callbacks)
   onMeetingStateUpdate: (callback: (state: MeetingState) => void) => () => void;

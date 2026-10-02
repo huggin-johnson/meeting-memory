@@ -4,13 +4,21 @@ import { AgendaTracker } from './components/AgendaTracker';
 import { ActiveThoughtCue } from './components/ActiveThoughtCue';
 import { SettingsModal } from './components/SettingsModal';
 import { DebugPanel } from './components/DebugPanel';
+import { MeetingSetupModal } from './components/MeetingSetupModal';
 import { ErrorBoundary } from './components/ErrorBoundary';
 import { useHudStore } from './store/useHudStore';
 import { useMeetingStore } from './store/useMeetingStore';
 import { ChevronDown } from 'lucide-react';
 
 export const App: React.FC = () => {
-  const { collapsed, toggleCollapsed, initSettings, settings } = useHudStore();
+  const {
+    collapsed,
+    toggleCollapsed,
+    initSettings,
+    settings,
+    showMeetingSetupModal,
+    setShowMeetingSetupModal,
+  } = useHudStore();
   const { initSession, state } = useMeetingStore();
 
   useEffect(() => {
@@ -53,6 +61,10 @@ export const App: React.FC = () => {
             </main>
             <SettingsModal />
             <DebugPanel />
+            <MeetingSetupModal
+              isOpen={showMeetingSetupModal}
+              onClose={() => setShowMeetingSetupModal(false)}
+            />
           </div>
         )}
       </div>

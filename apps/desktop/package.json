@@ -15,6 +15,7 @@
     "clean": "rimraf dist out *.tsbuildinfo"
   },
   "dependencies": {
+    "@meeting-memory/context-engine": "workspace:*",
     "@meeting-memory/shared": "workspace:*",
     "clsx": "^2.1.1",
     "lucide-react": "^0.468.0",

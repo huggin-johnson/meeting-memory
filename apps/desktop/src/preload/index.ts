@@ -7,6 +7,9 @@ import {
   TranscriptTurn,
   Intervention,
   FumbleEvent,
+  MeetingPrepBrief,
+  ContextChunk,
+  CreateMeetingRequest,
 } from '@meeting-memory/shared';
 
 const api: MeetingMemoryApi = {
@@ -38,6 +41,9 @@ const api: MeetingMemoryApi = {
   // Meeting operations
   getMeetingState: (): Promise<MeetingState> => ipcRenderer.invoke(IPC_CHANNELS.MEETING_GET_STATE),
 
+  createMeeting: (data: CreateMeetingRequest): Promise<MeetingPrepBrief> =>
+    ipcRenderer.invoke(IPC_CHANNELS.MEETING_CREATE, data),
+
   startMeeting: (meetingId?: string): Promise<MeetingState> =>
     ipcRenderer.invoke(IPC_CHANNELS.MEETING_START, meetingId),
 
@@ -51,6 +57,16 @@ const api: MeetingMemoryApi = {
 
   triggerFallback: (): Promise<Intervention | null> =>
     ipcRenderer.invoke(IPC_CHANNELS.MEETING_TRIGGER_FALLBACK),
+
+  // Context preparation operations
+  parseContextFile: (filePath: string): Promise<ContextChunk[]> =>
+    ipcRenderer.invoke(IPC_CHANNELS.MEETING_PARSE_DOCUMENT, filePath),
+
+  addContextText: (text: string, sourceName?: string): Promise<ContextChunk[]> =>
+    ipcRenderer.invoke(IPC_CHANNELS.MEETING_ADD_CONTEXT_TEXT, text, sourceName),
+
+  getPrepBrief: (meetingId?: string): Promise<MeetingPrepBrief | null> =>
+    ipcRenderer.invoke(IPC_CHANNELS.MEETING_GET_PREP_BRIEF, meetingId),
 
   // Event listener subscriptions with clean teardown
   onMeetingStateUpdate: (callback: (state: MeetingState) => void) => {
