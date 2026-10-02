@@ -1,0 +1,13 @@
+{
+  "extends": "../../tsconfig.base.json",
+  "compilerOptions": {
+    "jsx": "react-jsx",
+    "composite": true,
+    "paths": {
+      "@/*": ["./src/*"],
+      "@meeting-memory/shared": ["../../packages/shared/dist/index.d.ts"]
+    }
+  },
+  "references": [{ "path": "../../packages/shared" }],
+  "include": ["src/**/*", "scripts/**/*"]
+}

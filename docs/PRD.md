@@ -1,4 +1,5 @@
 # Meeting Memory
+
 ## Product Requirements & Technical Specification — MVP
 
 **Working name:** Meeting Memory  
@@ -42,11 +43,17 @@ The user should normally **never need to ask for help manually**.
 The defining interaction is:
 
 ### User speaks normally
+
 ↓
+
 ### Meeting Memory continuously builds a model of the conversation
+
 ↓
+
 ### User begins to lose the thread
+
 Signals may include:
+
 - unusually long pause
 - sudden increase in fillers
 - repeated/restarted phrases
@@ -58,16 +65,23 @@ Signals may include:
 - abrupt abandonment of an active thought
 - repeated attempts to formulate the same idea
 - sudden change in speaking pattern
-↓
+  ↓
+
 ### Meeting Memory predicts the unfinished thought
+
 ↓
+
 ### A tiny recovery cue appears
+
 Example:
+
 > **You were explaining why we chose Algolia**  
 > → Existing infrastructure  
 > → Lower DB load  
 > → Faster search
-↓
+> ↓
+
 ### User glances at it and continues naturally
+
 No button. No typing. No “Ask AI.” No interruption.
 That is the **magic moment** the MVP must prove.
