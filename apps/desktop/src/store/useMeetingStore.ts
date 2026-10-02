@@ -1,0 +1,156 @@
+import { create } from 'zustand';
+import { MeetingState, Intervention } from '@meeting-memory/shared';
+
+// Initial demo placeholder state matching PRD
+const initialPlaceholderState: MeetingState = {
+  meetingId: 'demo-sprint-search',
+  title: 'SEARCH DEMO',
+  objective: 'Demonstrate the new search experience and architecture decisions',
+  agenda: [
+    {
+      id: 'agenda-1',
+      title: 'Search redesign',
+      order: 1,
+      status: 'completed',
+      talkingPoints: ['Clean visual interface', 'Instant keyboard navigation'],
+    },
+    {
+      id: 'agenda-2',
+      title: 'Suggested searches',
+      order: 2,
+      status: 'completed',
+      talkingPoints: ['Typeahead indexing', 'Recent queries caching'],
+    },
+    {
+      id: 'agenda-3',
+      title: 'Mobile search',
+      order: 3,
+      status: 'in_progress',
+      talkingPoints: ['Touch optimized targets', 'Lower payload size'],
+    },
+    {
+      id: 'agenda-4',
+      title: 'Accessibility',
+      order: 4,
+      status: 'pending',
+      talkingPoints: ['ARIA combobox patterns', 'High contrast mode'],
+    },
+    {
+      id: 'agenda-5',
+      title: 'Known limitations',
+      order: 5,
+      status: 'pending',
+      talkingPoints: ['Legacy sync latency', 'Cross-region replication'],
+    },
+  ],
+  currentTopic: 'Mobile search & Algolia architecture',
+  coveredItems: ['Search redesign', 'Suggested searches'],
+  remainingItems: ['Accessibility', 'Known limitations'],
+  recentTranscript: [],
+  activeThought: {
+    id: 'thought-1',
+    topic: 'Search architecture',
+    intendedClaim: 'Explain why Algolia was selected',
+    sentenceStart: 'The reason we chose Algolia was',
+    supportingFacts: ['Existing infrastructure', 'Lower DB load', 'Faster search'],
+    relatedContextIds: ['slide-14', 'notes-3'],
+    completionConfidence: 0.34,
+    startedAt: Date.now() - 5000,
+    lastUpdatedAt: Date.now() - 1000,
+    status: 'active',
+  },
+  abandonedThoughts: [],
+  unresolvedQuestions: [],
+  answeredQuestions: [],
+  importantFacts: [],
+  userClaims: [],
+  lastIntervention: {
+    id: 'interv-1',
+    type: 'recovery',
+    title: 'YOU WERE SAYING...',
+    text: 'Why we chose Algolia',
+    supportingPoints: ['Existing infrastructure', 'Lower DB load', 'Faster search'],
+    confidence: 0.93,
+    relevance: 0.95,
+    urgency: 0.88,
+    distractionCost: 0.1,
+    sourceIds: ['slide-14', 'notes-3'],
+    createdAt: Date.now() - 1000,
+  },
+  status: 'listening',
+};
+
+interface MeetingStoreState {
+  state: MeetingState;
+  activeCue: Intervention | null;
+  initSession: () => Promise<void>;
+  setMeetingState: (state: MeetingState) => void;
+  setActiveCue: (cue: Intervention | null) => void;
+  dismissCue: () => void;
+  triggerManualFallback: () => Promise<void>;
+  discardSession: () => Promise<void>;
+}
+
+export const useMeetingStore = create<MeetingStoreState>((set) => ({
+  state: initialPlaceholderState,
+  activeCue: initialPlaceholderState.lastIntervention || null,
+
+  initSession: async () => {
+    if (typeof window !== 'undefined' && window.meetingMemory) {
+      try {
+        const remoteState = await window.meetingMemory.getMeetingState();
+        if (remoteState) {
+          set({
+            state: remoteState,
+            activeCue: remoteState.lastIntervention || null,
+          });
+        }
+      } catch {
+        // Fallback to local initial placeholder
+      }
+
+      // Listen for push updates from Electron Main
+      window.meetingMemory.onMeetingStateUpdate((newState) => {
+        set({
+          state: newState,
+          activeCue: newState.lastIntervention || null,
+        });
+      });
+
+      window.meetingMemory.onInterventionUpdate((intervention) => {
+        set({ activeCue: intervention });
+      });
+    }
+  },
+
+  setMeetingState: (state: MeetingState) => set({ state }),
+
+  setActiveCue: (cue: Intervention | null) => set({ activeCue: cue }),
+
+  dismissCue: () => set({ activeCue: null }),
+
+  triggerManualFallback: async () => {
+    if (typeof window !== 'undefined' && window.meetingMemory) {
+      const cue = await window.meetingMemory.triggerFallback();
+      if (cue) {
+        set({ activeCue: cue });
+      }
+    }
+  },
+
+  discardSession: async () => {
+    if (typeof window !== 'undefined' && window.meetingMemory) {
+      await window.meetingMemory.discardSession();
+    }
+    set({
+      activeCue: null,
+      state: {
+        ...initialPlaceholderState,
+        status: 'idle',
+        recentTranscript: [],
+        activeThought: undefined,
+        lastIntervention: undefined,
+      },
+    });
+  },
+}));

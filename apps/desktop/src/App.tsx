@@ -1,0 +1,61 @@
+import React, { useEffect } from 'react';
+import { HudHeader } from './components/HudHeader';
+import { AgendaTracker } from './components/AgendaTracker';
+import { ActiveThoughtCue } from './components/ActiveThoughtCue';
+import { SettingsModal } from './components/SettingsModal';
+import { DebugPanel } from './components/DebugPanel';
+import { ErrorBoundary } from './components/ErrorBoundary';
+import { useHudStore } from './store/useHudStore';
+import { useMeetingStore } from './store/useMeetingStore';
+import { ChevronDown } from 'lucide-react';
+
+export const App: React.FC = () => {
+  const { collapsed, toggleCollapsed, initSettings, settings } = useHudStore();
+  const { initSession, state } = useMeetingStore();
+
+  useEffect(() => {
+    initSettings();
+    initSession();
+  }, [initSettings, initSession]);
+
+  return (
+    <ErrorBoundary>
+      <div
+        className="relative w-screen h-screen overflow-hidden p-1.5 transition-opacity duration-200"
+        style={{ opacity: settings.opacity }}
+      >
+        {collapsed ? (
+          // Compact Pill Mode
+          <div
+            onClick={toggleCollapsed}
+            className="app-drag-region h-12 hud-glass-panel rounded-full flex items-center justify-between px-3.5 cursor-pointer hover:bg-slate-900/90 transition shadow-lg border border-white/10"
+          >
+            <div className="flex items-center space-x-2">
+              <span className="relative flex h-2 w-2">
+                <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-75"></span>
+                <span className="relative inline-flex rounded-full h-2 w-2 bg-emerald-500"></span>
+              </span>
+              <span className="text-[11px] font-semibold tracking-wider text-slate-200">
+                {state.title}
+              </span>
+            </div>
+            <div className="app-no-drag flex items-center space-x-1 text-slate-400">
+              <ChevronDown className="w-4 h-4" />
+            </div>
+          </div>
+        ) : (
+          // Full HUD Panel Mode
+          <div className="hud-glass-panel rounded-xl h-full flex flex-col overflow-hidden">
+            <HudHeader />
+            <main className="flex-1 overflow-y-auto">
+              <ActiveThoughtCue />
+              <AgendaTracker />
+            </main>
+            <SettingsModal />
+            <DebugPanel />
+          </div>
+        )}
+      </div>
+    </ErrorBoundary>
+  );
+};

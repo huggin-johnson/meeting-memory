@@ -1,0 +1,111 @@
+import React from 'react';
+import { ChevronUp, ChevronDown, Settings, Terminal, X, Minus, Sparkles } from 'lucide-react';
+import { useHudStore } from '../store/useHudStore';
+import { useMeetingStore } from '../store/useMeetingStore';
+
+export const HudHeader: React.FC = () => {
+  const {
+    collapsed,
+    toggleCollapsed,
+    showSettingsModal,
+    setShowSettingsModal,
+    showDebugPanel,
+    setShowDebugPanel,
+  } = useHudStore();
+
+  const { state, triggerManualFallback } = useMeetingStore();
+
+  const handleMinimize = () => {
+    if (window.meetingMemory) {
+      window.meetingMemory.minimizeHud();
+    }
+  };
+
+  const handleClose = () => {
+    if (window.meetingMemory) {
+      window.meetingMemory.closeHud();
+    }
+  };
+
+  return (
+    <header className="app-drag-region flex items-center justify-between px-3 py-2 border-b border-white/10 select-none">
+      {/* Left: Status Indicator & Title */}
+      <div className="flex items-center space-x-2">
+        <span className="relative flex h-2 w-2">
+          <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-75"></span>
+          <span className="relative inline-flex rounded-full h-2 w-2 bg-emerald-500"></span>
+        </span>
+        <span className="text-[10px] font-semibold tracking-wider uppercase text-emerald-400">
+          {state.status === 'listening' ? 'LISTENING' : state.status.toUpperCase()}
+        </span>
+        <span className="text-white/20 text-xs">|</span>
+        <span className="text-xs font-medium text-slate-300 truncate max-w-[130px]">
+          {state.title}
+        </span>
+      </div>
+
+      {/* Right: Controls (No-drag) */}
+      <div className="app-no-drag flex items-center space-x-1 text-slate-400">
+        {/* Quick Fallback Trigger Button */}
+        <button
+          onClick={triggerManualFallback}
+          title="Manual Fallback Cue (Ctrl+Space)"
+          className="p-1 rounded hover:bg-white/10 hover:text-amber-400 transition"
+        >
+          <Sparkles className="w-3.5 h-3.5" />
+        </button>
+
+        {/* Debug Panel Toggle */}
+        <button
+          onClick={() => setShowDebugPanel(!showDebugPanel)}
+          title="Toggle Inspection / Debug Mode"
+          className={`p-1 rounded hover:bg-white/10 transition ${
+            showDebugPanel ? 'text-sky-400 bg-sky-950/40' : 'hover:text-slate-200'
+          }`}
+        >
+          <Terminal className="w-3.5 h-3.5" />
+        </button>
+
+        {/* Settings Toggle */}
+        <button
+          onClick={() => setShowSettingsModal(!showSettingsModal)}
+          title="Settings"
+          className="p-1 rounded hover:bg-white/10 hover:text-slate-200 transition"
+        >
+          <Settings className="w-3.5 h-3.5" />
+        </button>
+
+        {/* Collapse / Expand Toggle */}
+        <button
+          onClick={toggleCollapsed}
+          title={collapsed ? 'Expand HUD' : 'Collapse HUD'}
+          className="p-1 rounded hover:bg-white/10 hover:text-slate-200 transition"
+        >
+          {collapsed ? (
+            <ChevronDown className="w-3.5 h-3.5" />
+          ) : (
+            <ChevronUp className="w-3.5 h-3.5" />
+          )}
+        </button>
+
+        {/* Minimize */}
+        <button
+          onClick={handleMinimize}
+          title="Minimize"
+          className="p-1 rounded hover:bg-white/10 hover:text-slate-200 transition"
+        >
+          <Minus className="w-3 h-3" />
+        </button>
+
+        {/* Close */}
+        <button
+          onClick={handleClose}
+          title="Close HUD"
+          className="p-1 rounded hover:bg-red-500/20 hover:text-red-400 transition"
+        >
+          <X className="w-3 h-3" />
+        </button>
+      </div>
+    </header>
+  );
+};
