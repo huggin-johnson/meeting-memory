@@ -1,4 +1,8 @@
 {
   "files": [],
-  "references": [{ "path": "./packages/shared" }, { "path": "./apps/desktop" }]
+  "references": [
+    { "path": "./packages/shared" },
+    { "path": "./packages/context-engine" },
+    { "path": "./apps/desktop" }
+  ]
 }

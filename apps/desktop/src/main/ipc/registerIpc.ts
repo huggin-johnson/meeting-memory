@@ -1,11 +1,27 @@
 import { ipcMain } from 'electron';
+import fs from 'fs';
+import path from 'path';
 import {
   IPC_CHANNELS,
   HudSettings,
   MeetingState,
   Intervention,
+  ContextChunk,
+  MeetingPrepBrief,
+  CreateMeetingRequest,
+  AgendaItem,
   logger,
 } from '@meeting-memory/shared';
+import {
+  parseText,
+  parseMarkdown,
+  parsePdf,
+  parsePptx,
+  chunkDocument,
+  buildMeetingPrepBrief,
+  ContextRetrievalEngine,
+  ParsedDocument,
+} from '@meeting-memory/context-engine';
 import {
   getHudWindow,
   getCurrentSettings,
@@ -13,7 +29,12 @@ import {
   toggleHudCollapse,
 } from '../windows/hudWindow';
 
-// Initial placeholder state for Phase 01 matching PRD specifications
+// Active in-memory session engine state
+let currentRetrievalEngine = new ContextRetrievalEngine();
+let activeChunks: ContextChunk[] = [];
+let currentPrepBrief: MeetingPrepBrief | null = null;
+
+// Initial state for demo
 let currentMeetingState: MeetingState = {
   meetingId: 'demo-sprint-search',
   title: 'SEARCH DEMO',
@@ -58,31 +79,14 @@ let currentMeetingState: MeetingState = {
   currentTopic: 'Mobile search & Algolia architecture',
   coveredItems: ['Search redesign', 'Suggested searches'],
   remainingItems: ['Accessibility', 'Known limitations'],
-  recentTranscript: [
-    {
-      id: 'turn-1',
-      speaker: 'user',
-      text: 'First we shipped the full search redesign with suggested queries.',
-      startTime: Date.now() - 35000,
-      endTime: Date.now() - 28000,
-      isFinal: true,
-    },
-    {
-      id: 'turn-2',
-      speaker: 'user',
-      text: 'The reason we chose Algolia was...',
-      startTime: Date.now() - 8000,
-      endTime: Date.now() - 2000,
-      isFinal: true,
-    },
-  ],
+  recentTranscript: [],
   activeThought: {
     id: 'thought-1',
     topic: 'Search architecture',
     intendedClaim: 'Explain why Algolia was selected',
     sentenceStart: 'The reason we chose Algolia was',
-    supportingFacts: ['Existing infrastructure', 'Lower database load', 'Faster search'],
-    relatedContextIds: ['slide-14', 'notes-search-arch'],
+    supportingFacts: ['Existing infrastructure', 'Lower DB load', 'Faster search'],
+    relatedContextIds: ['presentation.pptx-chunk-1'],
     completionConfidence: 0.34,
     startedAt: Date.now() - 8000,
     lastUpdatedAt: Date.now() - 2000,
@@ -126,7 +130,7 @@ let currentMeetingState: MeetingState = {
     relevance: 0.95,
     urgency: 0.88,
     distractionCost: 0.1,
-    sourceIds: ['slide-14', 'notes-3'],
+    sourceIds: ['presentation.pptx-chunk-1'],
     createdAt: Date.now() - 1500,
   },
   status: 'listening',
@@ -137,6 +141,24 @@ export function broadcastMeetingState(state: MeetingState): void {
   if (win && !win.isDestroyed()) {
     win.webContents.send(IPC_CHANNELS.ON_MEETING_STATE_UPDATE, state);
   }
+}
+
+async function parseSingleFile(filePath: string): Promise<ParsedDocument> {
+  const ext = path.extname(filePath).toLowerCase();
+  const fileName = path.basename(filePath);
+  const buffer = await fs.promises.readFile(filePath);
+
+  if (ext === '.pdf') {
+    return parsePdf(buffer, fileName);
+  }
+  if (ext === '.pptx') {
+    return parsePptx(buffer, fileName);
+  }
+  if (ext === '.md') {
+    return parseMarkdown(buffer.toString('utf-8'), fileName);
+  }
+  // Default to text
+  return parseText(buffer.toString('utf-8'), fileName, 'txt');
 }
 
 export function registerIpcHandlers(): void {
@@ -197,10 +219,86 @@ export function registerIpcHandlers(): void {
     return currentMeetingState;
   });
 
+  ipcMain.handle(
+    IPC_CHANNELS.MEETING_CREATE,
+    async (_event, req: CreateMeetingRequest): Promise<MeetingPrepBrief> => {
+      logger.info('Creating new meeting session', { title: req.title });
+      const meetingId = `meeting-${Date.now()}`;
+      const newChunks: ContextChunk[] = [];
+
+      // 1. Process manually provided context text
+      if (req.contextText && req.contextText.trim().length > 0) {
+        const textDoc = parseMarkdown(req.contextText, 'notes.md');
+        const textChunks = chunkDocument(textDoc);
+        newChunks.push(...textChunks);
+      }
+
+      // 2. Process context files if provided
+      if (req.contextFiles && req.contextFiles.length > 0) {
+        for (const filePath of req.contextFiles) {
+          try {
+            const parsedDoc = await parseSingleFile(filePath);
+            const fileChunks = chunkDocument(parsedDoc);
+            newChunks.push(...fileChunks);
+          } catch (err) {
+            logger.error(`Error processing context file: ${filePath}`, err);
+          }
+        }
+      }
+
+      // 3. Format agenda items
+      const agendaItems: AgendaItem[] = (req.agenda || []).map((title, idx) => ({
+        id: `agenda-${idx + 1}`,
+        title,
+        order: idx + 1,
+        status: idx === 0 ? 'in_progress' : 'pending',
+        talkingPoints: [],
+      }));
+
+      // 4. Build Prep Brief
+      const brief = buildMeetingPrepBrief(
+        meetingId,
+        req.title,
+        req.objective,
+        newChunks,
+        agendaItems,
+      );
+
+      // 5. Index in retrieval engine
+      activeChunks = newChunks;
+      currentRetrievalEngine = new ContextRetrievalEngine(activeChunks, brief.importantFacts);
+      currentPrepBrief = brief;
+
+      // 6. Update Meeting State
+      currentMeetingState = {
+        meetingId,
+        title: req.title,
+        objective: req.objective,
+        agenda: brief.agenda,
+        currentTopic: brief.agenda[0]?.title || req.title,
+        coveredItems: [],
+        remainingItems: brief.agenda.map((a) => a.title),
+        recentTranscript: [],
+        activeThought: undefined,
+        abandonedThoughts: [],
+        unresolvedQuestions: [],
+        answeredQuestions: [],
+        importantFacts: brief.importantFacts,
+        userClaims: [],
+        detectedFumble: undefined,
+        lastIntervention: undefined,
+        status: 'idle',
+      };
+
+      broadcastMeetingState(currentMeetingState);
+      return brief;
+    },
+  );
+
   ipcMain.handle(IPC_CHANNELS.MEETING_START, (_event, meetingId?: string): MeetingState => {
     currentMeetingState = {
       ...currentMeetingState,
-      meetingId: meetingId || `session-${Date.now()}`,
+      meetingId: meetingId || currentMeetingState.meetingId,
       status: 'listening',
     };
     broadcastMeetingState(currentMeetingState);
@@ -252,6 +350,35 @@ export function registerIpcHandlers(): void {
 
   ipcMain.handle(IPC_CHANNELS.MEETING_TRIGGER_FALLBACK, (): Intervention | null => {
     // Explicit manual retrieval trigger (Ctrl + Space)
+    if (activeChunks.length > 0) {
+      const result = currentRetrievalEngine.query({
+        currentTopic: currentMeetingState.currentTopic,
+        activeThoughtTopic: currentMeetingState.activeThought?.topic,
+        activeThoughtClaim: currentMeetingState.activeThought?.intendedClaim,
+        agendaItemTitle: currentMeetingState.agenda.find((a) => a.status === 'in_progress')?.title,
+      });
+
+      if (result.matches.length > 0) {
+        const topMatch = result.matches[0];
+        const intervention: Intervention = {
+          id: `fallback-${Date.now()}`,
+          type: 'recovery',
+          title: 'YOU WERE SAYING...',
+          text: topMatch?.chunk.topic || topMatch?.chunk.text.slice(0, 50) || 'Active point',
+          supportingPoints: result.supportingFacts,
+          confidence: 1.0,
+          relevance: 1.0,
+          urgency: 1.0,
+          distractionCost: 0,
+          sourceIds: result.sourceIds,
+          createdAt: Date.now(),
+        };
+        currentMeetingState.lastIntervention = intervention;
+        broadcastMeetingState(currentMeetingState);
+        return intervention;
+      }
+    }
+
     if (currentMeetingState.activeThought) {
       const fallbackIntervention: Intervention = {
         id: `fallback-${Date.now()}`,
@@ -274,6 +401,29 @@ export function registerIpcHandlers(): void {
     }
     return null;
   });
+
+  ipcMain.handle(
+    IPC_CHANNELS.MEETING_PARSE_DOCUMENT,
+    async (_event, filePath: string): Promise<ContextChunk[]> => {
+      const doc = await parseSingleFile(filePath);
+      return chunkDocument(doc);
+    },
+  );
+
+  ipcMain.handle(
+    IPC_CHANNELS.MEETING_ADD_CONTEXT_TEXT,
+    async (_event, text: string, sourceName = 'notes.md'): Promise<ContextChunk[]> => {
+      const doc = parseMarkdown(text, sourceName);
+      return chunkDocument(doc);
+    },
+  );
+
+  ipcMain.handle(
+    IPC_CHANNELS.MEETING_GET_PREP_BRIEF,
+    async (): Promise<MeetingPrepBrief | null> => {
+      return currentPrepBrief;
+    },
+  );
 
   logger.info('Registered all IPC handlers successfully');
 }

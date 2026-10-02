@@ -5,11 +5,13 @@ interface HudState {
   collapsed: boolean;
   settings: HudSettings;
   showSettingsModal: boolean;
+  showMeetingSetupModal: boolean;
   showDebugPanel: boolean;
   setCollapsed: (collapsed: boolean) => Promise<void>;
   toggleCollapsed: () => Promise<void>;
   updateSettings: (settings: Partial<HudSettings>) => Promise<void>;
   setShowSettingsModal: (show: boolean) => void;
+  setShowMeetingSetupModal: (show: boolean) => void;
   setShowDebugPanel: (show: boolean) => void;
   initSettings: () => Promise<void>;
 }
@@ -18,6 +20,7 @@ export const useHudStore = create<HudState>((set, get) => ({
   collapsed: false,
   settings: DEFAULT_HUD_SETTINGS,
   showSettingsModal: false,
+  showMeetingSetupModal: false,
   showDebugPanel: false,
 
   setCollapsed: async (collapsed: boolean) => {
@@ -42,6 +45,8 @@ export const useHudStore = create<HudState>((set, get) => ({
   },
 
   setShowSettingsModal: (show: boolean) => set({ showSettingsModal: show }),
+
+  setShowMeetingSetupModal: (show: boolean) => set({ showMeetingSetupModal: show }),
 
   setShowDebugPanel: (show: boolean) => set({ showDebugPanel: show }),
 

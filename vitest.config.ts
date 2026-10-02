@@ -5,6 +5,10 @@ export default defineConfig({
   resolve: {
     alias: {
       '@meeting-memory/shared': path.resolve(__dirname, 'packages/shared/src/index.ts'),
+      '@meeting-memory/context-engine': path.resolve(
+        __dirname,
+        'packages/context-engine/src/index.ts',
+      ),
     },
   },
   test: {

@@ -1,5 +1,14 @@
 import React from 'react';
-import { ChevronUp, ChevronDown, Settings, Terminal, X, Minus, Sparkles } from 'lucide-react';
+import {
+  ChevronUp,
+  ChevronDown,
+  Settings,
+  Terminal,
+  X,
+  Minus,
+  Sparkles,
+  BookOpen,
+} from 'lucide-react';
 import { useHudStore } from '../store/useHudStore';
 import { useMeetingStore } from '../store/useMeetingStore';
 
@@ -9,6 +18,7 @@ export const HudHeader: React.FC = () => {
     toggleCollapsed,
     showSettingsModal,
     setShowSettingsModal,
+    setShowMeetingSetupModal,
     showDebugPanel,
     setShowDebugPanel,
   } = useHudStore();
@@ -16,13 +26,13 @@ export const HudHeader: React.FC = () => {
   const { state, triggerManualFallback } = useMeetingStore();
 
   const handleMinimize = () => {
-    if (window.meetingMemory) {
+    if (typeof window !== 'undefined' && window.meetingMemory) {
       window.meetingMemory.minimizeHud();
     }
   };
 
   const handleClose = () => {
-    if (window.meetingMemory) {
+    if (typeof window !== 'undefined' && window.meetingMemory) {
       window.meetingMemory.closeHud();
     }
   };
@@ -46,6 +56,15 @@ export const HudHeader: React.FC = () => {
 
       {/* Right: Controls (No-drag) */}
       <div className="app-no-drag flex items-center space-x-1 text-slate-400">
+        {/* Setup New Meeting / Context Brief */}
+        <button
+          onClick={() => setShowMeetingSetupModal(true)}
+          title="Meeting Setup & Prep Brief"
+          className="p-1 rounded hover:bg-white/10 hover:text-sky-300 transition"
+        >
+          <BookOpen className="w-3.5 h-3.5" />
+        </button>
+
         {/* Quick Fallback Trigger Button */}
         <button
           onClick={triggerManualFallback}

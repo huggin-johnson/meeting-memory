@@ -5,9 +5,10 @@
     "composite": true,
     "paths": {
       "@/*": ["./src/*"],
-      "@meeting-memory/shared": ["../../packages/shared/dist/index.d.ts"]
+      "@meeting-memory/shared": ["../../packages/shared/dist/index.d.ts"],
+      "@meeting-memory/context-engine": ["../../packages/context-engine/dist/index.d.ts"]
     }
   },
-  "references": [{ "path": "../../packages/shared" }],
+  "references": [{ "path": "../../packages/shared" }, { "path": "../../packages/context-engine" }],
   "include": ["src/**/*", "scripts/**/*"]
 }

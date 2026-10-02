@@ -3,7 +3,7 @@ import path from 'path';
 import { _electron as electron } from '@playwright/test';
 
 test.describe('Meeting Memory HUD E2E Verification', () => {
-  test('launches Electron HUD with secure settings and renders placeholder meeting', async () => {
+  test('launches Electron HUD with secure settings, creates meeting and generates prep brief', async () => {
     // Ensure ELECTRON_RUN_AS_NODE is stripped from child environment
     const cleanEnv: Record<string, string> = {};
     for (const [key, value] of Object.entries(process.env)) {
@@ -39,25 +39,47 @@ test.describe('Meeting Memory HUD E2E Verification', () => {
       // @ts-expect-error test check
       return (
         typeof window.meetingMemory === 'object' &&
-        typeof window.meetingMemory.getMeetingState === 'function'
+        typeof window.meetingMemory.getMeetingState === 'function' &&
+        typeof window.meetingMemory.createMeeting === 'function'
       );
     });
     expect(hasPreloadApi).toBe(true);
 
-    // Check meeting title is rendered
+    // Verify initial demo title is rendered
     const meetingTitleElement = window.locator('text=SEARCH DEMO');
     await expect(meetingTitleElement.first()).toBeVisible();
 
-    // Check status pill LISTENING is rendered
-    const statusPill = window.locator('text=LISTENING');
-    await expect(statusPill.first()).toBeVisible();
+    // Open Meeting Setup Modal
+    const setupButton = window.locator('button[title="Meeting Setup & Prep Brief"]');
+    await setupButton.click();
 
-    // Check proactive recovery cue is rendered
-    const cueTitle = window.locator('text=YOU WERE SAYING...');
-    await expect(cueTitle).toBeVisible();
+    // Verify Setup Modal is opened
+    const setupHeading = window.locator('text=New Meeting Setup');
+    await expect(setupHeading).toBeVisible();
 
-    const cueText = window.locator('text=Why we chose Algolia');
-    await expect(cueText).toBeVisible();
+    // Click "Prepare Meeting Brief"
+    const prepareButton = window.locator('button:has-text("Prepare Meeting Brief")');
+    await prepareButton.click();
+
+    // Verify Pre-Meeting Brief is displayed
+    const briefHeading = window.locator('text=Pre-Meeting Brief');
+    await expect(briefHeading).toBeVisible();
+
+    // Verify extracted sections
+    const objectiveText = window.locator('text=Demonstrate the new search experience');
+    await expect(objectiveText.first()).toBeVisible();
+
+    const talkingPointsSection = window.locator('text=Key Talking Points');
+    await expect(talkingPointsSection).toBeVisible();
+
+    // Start meeting
+    const startMeetingBtn = window.locator('button:has-text("Start Meeting HUD")');
+    await startMeetingBtn.click();
+
+    // Verify modal closes and meeting title updates to newly created meeting
+    await expect(setupHeading).not.toBeVisible();
+    const updatedTitle = window.locator('text=Sprint Demo — Search Improvements');
+    await expect(updatedTitle.first()).toBeVisible();
 
     await electronApp.close();
   });
