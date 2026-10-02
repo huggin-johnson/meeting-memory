@@ -197,6 +197,8 @@ export const useMeetingStore = create<MeetingStoreState>((set, get) => ({
   },
 
   simulateFumbleScenario: async () => {
+    // Visually clear previous cue so the recovery card visibly animates upon fumble
+    set({ activeCue: null });
     if (typeof window !== 'undefined' && window.meetingMemory) {
       await window.meetingMemory.simulateFumble();
     }

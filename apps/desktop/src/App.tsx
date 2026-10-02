@@ -19,7 +19,7 @@ export const App: React.FC = () => {
     showMeetingSetupModal,
     setShowMeetingSetupModal,
   } = useHudStore();
-  const { initSession, state } = useMeetingStore();
+  const { initSession, state, currentTurn } = useMeetingStore();
 
   useEffect(() => {
     initSettings();
@@ -56,6 +56,23 @@ export const App: React.FC = () => {
           <div className="hud-glass-panel rounded-xl h-full flex flex-col overflow-hidden">
             <HudHeader />
             <main className="flex-1 overflow-y-auto">
+              {currentTurn && (
+                <div className="mx-3 mt-2 px-2.5 py-1.5 bg-slate-900/90 border border-sky-500/40 rounded-lg flex items-center space-x-2 text-xs animate-in fade-in slide-in-from-top-1">
+                  <span className="relative flex h-2 w-2 flex-shrink-0">
+                    <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-sky-400 opacity-75"></span>
+                    <span className="relative inline-flex rounded-full h-2 w-2 bg-sky-500"></span>
+                  </span>
+                  <span className="text-[10px] font-bold text-sky-400 uppercase tracking-wider flex-shrink-0">
+                    You:
+                  </span>
+                  <span className="text-slate-100 italic truncate font-medium">
+                    &ldquo;{currentTurn.text}&rdquo;
+                  </span>
+                  {!currentTurn.isFinal && (
+                    <span className="text-sky-400 animate-pulse font-bold">...</span>
+                  )}
+                </div>
+              )}
               <ActiveThoughtCue />
               <AgendaTracker />
             </main>

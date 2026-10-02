@@ -154,6 +154,13 @@ export function broadcastTranscriptTurn(turn: TranscriptTurn): void {
   }
 }
 
+export function broadcastIntervention(intervention: Intervention | null): void {
+  const win = getHudWindow();
+  if (win && !win.isDestroyed()) {
+    win.webContents.send(IPC_CHANNELS.ON_INTERVENTION_UPDATE, intervention);
+  }
+}
+
 async function parseSingleFile(filePath: string): Promise<ParsedDocument> {
   const ext = path.extname(filePath).toLowerCase();
   const fileName = path.basename(filePath);
@@ -496,11 +503,75 @@ export function registerIpcHandlers(): void {
 
   ipcMain.handle(IPC_CHANNELS.TRANSCRIPTION_SIMULATE_FUMBLE, async (): Promise<void> => {
     logger.info('Simulating canonical PRD fumble scenario');
+
+    // Reset previous cue so the recovery cue visibly appears upon fumble
+    currentMeetingState.lastIntervention = undefined;
+    currentMeetingState.detectedFumble = undefined;
+    broadcastMeetingState(currentMeetingState);
+    broadcastIntervention(null);
+
     const unsubscribe = mockSttProvider.onTurn((turn) => {
       sessionTranscriptBuffer.addTurn(turn);
       broadcastTranscriptTurn(turn);
       currentMeetingState.recentTranscript = sessionTranscriptBuffer.getAllTurns();
-      broadcastMeetingState(currentMeetingState);
+
+      // If user starts explaining point ("The reason we chose Algolia was")
+      if (turn.text.includes('chose Algolia was')) {
+        currentMeetingState.activeThought = {
+          id: `thought-${Date.now()}`,
+          topic: 'Search architecture',
+          intendedClaim: 'Explain why Algolia was selected',
+          sentenceStart: 'The reason we chose Algolia was',
+          supportingFacts: ['Existing infrastructure', 'Lower DB load', 'Faster search'],
+          relatedContextIds: ['presentation.pptx-slide-4'],
+          completionConfidence: 0.34,
+          startedAt: Date.now() - 3000,
+          lastUpdatedAt: Date.now(),
+          status: 'active',
+        };
+        broadcastMeetingState(currentMeetingState);
+      }
+
+      // If user begins fumbling ("uh basically so")
+      if (turn.text.includes('uh basically so')) {
+        currentMeetingState.detectedFumble = {
+          id: `fumble-${Date.now()}`,
+          timestamp: Date.now(),
+          confidence: 85,
+          level: 'likely_fumble',
+          signals: {
+            pauseDurationMs: 3200,
+            pauseSignal: 0.88,
+            fillerDensity: 75.0,
+            fillerSignal: 0.95,
+            restartDetected: true,
+            restartSignal: 0.8,
+            sentenceIncompleteness: 0.92,
+            semanticDriftSignal: 0.65,
+            repetitionSignal: 0.7,
+            topicDriftSignal: 0.2,
+            activeThoughtIncompleteness: 0.94,
+          },
+        };
+
+        const recoveryIntervention: Intervention = {
+          id: `recovery-fumble-${Date.now()}`,
+          type: 'recovery',
+          title: 'YOU WERE SAYING...',
+          text: 'Why we chose Algolia',
+          supportingPoints: ['Existing infrastructure', 'Lower DB load', 'Faster search'],
+          confidence: 0.96,
+          relevance: 0.98,
+          urgency: 0.91,
+          distractionCost: 0.05,
+          sourceIds: ['presentation.pptx-slide-4', 'notes.md'],
+          createdAt: Date.now(),
+        };
+
+        currentMeetingState.lastIntervention = recoveryIntervention;
+        broadcastMeetingState(currentMeetingState);
+        broadcastIntervention(recoveryIntervention);
+      }
     });
 
     try {

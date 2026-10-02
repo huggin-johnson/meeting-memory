@@ -74,6 +74,15 @@ export class WebSpeechProvider implements TranscriptionProvider {
 
   public static isSupported(): boolean {
     if (typeof window === 'undefined') return false;
+    // Chromium WebSpeech in vanilla Electron requires proprietary Google Cloud API keys;
+    // without them, chunked_data_pipe_upload_data_stream errors occur.
+    const isElectron =
+      typeof navigator !== 'undefined' &&
+      (/Electron/i.test(navigator.userAgent) ||
+        Boolean((window as unknown as { meetingMemory?: unknown }).meetingMemory));
+    if (isElectron) {
+      return false;
+    }
     const win = window as unknown as {
       SpeechRecognition?: SpeechRecognitionConstructor;
       webkitSpeechRecognition?: SpeechRecognitionConstructor;
@@ -207,6 +216,13 @@ export class WebSpeechProvider implements TranscriptionProvider {
         // 'no-speech' is routine in meetings when pausing; do not abort
         if (event.error === 'no-speech') {
           return;
+        }
+
+        // Halt auto-restart on network or fatal speech errors
+        this._shouldBeListening = false;
+        if (this.restartTimeout) {
+          clearTimeout(this.restartTimeout);
+          this.restartTimeout = null;
         }
 
         this.notifyError(`Speech recognition error: ${event.error}`);
