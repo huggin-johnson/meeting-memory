@@ -40,7 +40,8 @@ test.describe('Meeting Memory HUD E2E Verification', () => {
       return (
         typeof window.meetingMemory === 'object' &&
         typeof window.meetingMemory.getMeetingState === 'function' &&
-        typeof window.meetingMemory.createMeeting === 'function'
+        typeof window.meetingMemory.createMeeting === 'function' &&
+        typeof window.meetingMemory.recoverAbandonedThought === 'function'
       );
     });
     expect(hasPreloadApi).toBe(true);
@@ -87,6 +88,12 @@ test.describe('Meeting Memory HUD E2E Verification', () => {
 
     const liveTranscriptSection = window.locator('text=LIVE TRANSCRIPT');
     await expect(liveTranscriptSection).toBeVisible();
+
+    const abandonedThoughtsSection = window.locator('text=ABANDONED THOUGHTS (UC4)');
+    await expect(abandonedThoughtsSection).toBeVisible();
+
+    const questionsSection = window.locator('text=QUESTIONS');
+    await expect(questionsSection).toBeVisible();
 
     // Trigger canonical fumble simulation inside Debug Panel
     const simulateFumbleBtn = window.locator('button:has-text("Simulate Fumble")');
