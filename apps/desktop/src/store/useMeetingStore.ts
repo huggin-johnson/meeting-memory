@@ -101,6 +101,7 @@ interface MeetingStoreState {
   toggleMicrophone: () => Promise<void>;
   simulateFumbleScenario: () => Promise<void>;
   triggerManualFallback: () => Promise<void>;
+  recoverAbandonedThought: (thoughtId?: string) => Promise<void>;
   discardSession: () => Promise<void>;
 }
 
@@ -207,6 +208,15 @@ export const useMeetingStore = create<MeetingStoreState>((set, get) => ({
   triggerManualFallback: async () => {
     if (typeof window !== 'undefined' && window.meetingMemory) {
       const cue = await window.meetingMemory.triggerFallback();
+      if (cue) {
+        set({ activeCue: cue });
+      }
+    }
+  },
+
+  recoverAbandonedThought: async (thoughtId?: string) => {
+    if (typeof window !== 'undefined' && window.meetingMemory) {
+      const cue = await window.meetingMemory.recoverAbandonedThought(thoughtId);
       if (cue) {
         set({ activeCue: cue });
       }

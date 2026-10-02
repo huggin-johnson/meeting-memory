@@ -52,6 +52,7 @@ export const IPC_CHANNELS = {
   MEETING_STOP: 'meeting:stop',
   MEETING_DISCARD_SESSION: 'meeting:discard-session',
   MEETING_TRIGGER_FALLBACK: 'meeting:trigger-fallback',
+  MEETING_RECOVER_ABANDONED_THOUGHT: 'meeting:recover-abandoned-thought',
 
   // Context & Preparation Controls
   MEETING_PARSE_DOCUMENT: 'meeting:parse-document',
@@ -106,6 +107,7 @@ export interface MeetingMemoryApi {
   stopMeeting: () => Promise<MeetingState>;
   discardSession: () => Promise<boolean>;
   triggerFallback: () => Promise<Intervention | null>;
+  recoverAbandonedThought: (thoughtId?: string) => Promise<Intervention | null>;
 
   // Context preparation operations
   parseContextFile: (filePath: string) => Promise<ContextChunk[]>;

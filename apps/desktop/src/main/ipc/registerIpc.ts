@@ -24,6 +24,7 @@ import {
   ParsedDocument,
 } from '@meeting-memory/context-engine';
 import { TranscriptBuffer, MockTranscriptionProvider } from '@meeting-memory/transcription';
+import { MeetingIntelligenceEngine } from '@meeting-memory/intelligence';
 import {
   getHudWindow,
   getCurrentSettings,
@@ -139,6 +140,12 @@ let currentMeetingState: MeetingState = {
   },
   status: 'listening',
 };
+
+let currentIntelligenceEngine = new MeetingIntelligenceEngine(
+  currentMeetingState,
+  currentRetrievalEngine,
+  sessionTranscriptBuffer,
+);
 
 export function broadcastMeetingState(state: MeetingState): void {
   const win = getHudWindow();
@@ -309,6 +316,11 @@ export function registerIpcHandlers(): void {
       };
 
       broadcastMeetingState(currentMeetingState);
+      currentIntelligenceEngine = new MeetingIntelligenceEngine(
+        currentMeetingState,
+        currentRetrievalEngine,
+        sessionTranscriptBuffer,
+      );
       return brief;
     },
   );
@@ -351,18 +363,11 @@ export function registerIpcHandlers(): void {
   });
 
   ipcMain.handle(IPC_CHANNELS.MEETING_DISCARD_SESSION, (): boolean => {
-    // Ephemeral discard - wipe live session data
-    sessionTranscriptBuffer.clear();
-    currentMeetingState = {
-      ...currentMeetingState,
-      recentTranscript: [],
-      activeThought: undefined,
-      abandonedThoughts: [],
-      detectedFumble: undefined,
-      lastIntervention: undefined,
-      status: 'idle',
-    };
+    // Ephemeral discard - wipe live session data per P7
+    currentIntelligenceEngine.clearSession();
+    currentMeetingState = currentIntelligenceEngine.getState();
     broadcastMeetingState(currentMeetingState);
+    broadcastIntervention(null);
     logger.info('Live meeting session data discarded per ephemeral privacy policy');
     return true;
   });
@@ -422,6 +427,19 @@ export function registerIpcHandlers(): void {
   });
 
   ipcMain.handle(
+    IPC_CHANNELS.MEETING_RECOVER_ABANDONED_THOUGHT,
+    (_event, thoughtId?: string): Intervention | null => {
+      const intervention = currentIntelligenceEngine.recoverAbandonedThought(thoughtId);
+      if (intervention) {
+        currentMeetingState = currentIntelligenceEngine.getState();
+        broadcastMeetingState(currentMeetingState);
+        broadcastIntervention(intervention);
+      }
+      return intervention;
+    },
+  );
+
+  ipcMain.handle(
     IPC_CHANNELS.MEETING_PARSE_DOCUMENT,
     async (_event, filePath: string): Promise<ContextChunk[]> => {
       const doc = await parseSingleFile(filePath);
@@ -469,11 +487,12 @@ export function registerIpcHandlers(): void {
   });
 
   ipcMain.handle(IPC_CHANNELS.TRANSCRIPTION_SUBMIT_TURN, (_event, turn: TranscriptTurn): void => {
-    sessionTranscriptBuffer.addTurn(turn);
     broadcastTranscriptTurn(turn);
 
+    const { state: updatedState } = currentIntelligenceEngine.processTurn(turn);
+    currentMeetingState = updatedState;
+
     const metrics = sessionTranscriptBuffer.getSpeechMetrics();
-    currentMeetingState.recentTranscript = sessionTranscriptBuffer.getAllTurns();
 
     // If noticeable fillers or restarts detected, update fumble signal indicators
     if (metrics.fillerCount > 0 || metrics.restartsDetected > 0) {
@@ -511,9 +530,9 @@ export function registerIpcHandlers(): void {
     broadcastIntervention(null);
 
     const unsubscribe = mockSttProvider.onTurn((turn) => {
-      sessionTranscriptBuffer.addTurn(turn);
       broadcastTranscriptTurn(turn);
-      currentMeetingState.recentTranscript = sessionTranscriptBuffer.getAllTurns();
+      const { state: updatedState } = currentIntelligenceEngine.processTurn(turn);
+      currentMeetingState = updatedState;
 
       // If user starts explaining point ("The reason we chose Algolia was")
       if (turn.text.includes('chose Algolia was')) {

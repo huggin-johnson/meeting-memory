@@ -58,6 +58,9 @@ const api: MeetingMemoryApi = {
   triggerFallback: (): Promise<Intervention | null> =>
     ipcRenderer.invoke(IPC_CHANNELS.MEETING_TRIGGER_FALLBACK),
 
+  recoverAbandonedThought: (thoughtId?: string): Promise<Intervention | null> =>
+    ipcRenderer.invoke(IPC_CHANNELS.MEETING_RECOVER_ABANDONED_THOUGHT, thoughtId),
+
   // Context preparation operations
   parseContextFile: (filePath: string): Promise<ContextChunk[]> =>
     ipcRenderer.invoke(IPC_CHANNELS.MEETING_PARSE_DOCUMENT, filePath),

@@ -5,13 +5,23 @@ import { useMeetingStore } from '../store/useMeetingStore';
 
 export const DebugPanel: React.FC = () => {
   const { showDebugPanel, setShowDebugPanel } = useHudStore();
-  const { state, currentTurn, speechMetrics, simulateFumbleScenario } = useMeetingStore();
+  const { state, currentTurn, speechMetrics, simulateFumbleScenario, recoverAbandonedThought } =
+    useMeetingStore();
 
   if (!showDebugPanel) {
     return null;
   }
 
-  const { currentTopic, activeThought, detectedFumble, lastIntervention, recentTranscript } = state;
+  const {
+    currentTopic,
+    activeThought,
+    abandonedThoughts,
+    unresolvedQuestions,
+    answeredQuestions,
+    detectedFumble,
+    lastIntervention,
+    recentTranscript,
+  } = state;
 
   return (
     <div className="absolute inset-0 z-40 bg-slate-950/95 backdrop-blur-md p-3 overflow-y-auto text-[11px] font-mono select-text border border-sky-500/30">
@@ -114,6 +124,63 @@ export const DebugPanel: React.FC = () => {
             <div className="text-[10px] text-slate-400 mt-0.5">
               Completion: {(activeThought.completionConfidence * 100).toFixed(0)}% | Status:{' '}
               {activeThought.status}
+            </div>
+          )}
+        </div>
+
+        {/* Abandoned Thoughts (PRD UC4) */}
+        <div>
+          <div className="flex items-center justify-between">
+            <span className="text-slate-500 uppercase text-[9px]">ABANDONED THOUGHTS (UC4)</span>
+            <span className="text-amber-400 font-bold">{abandonedThoughts?.length || 0}</span>
+          </div>
+          {abandonedThoughts && abandonedThoughts.length > 0 ? (
+            <div className="mt-1 space-y-1">
+              {abandonedThoughts.map((thought) => (
+                <div
+                  key={thought.id}
+                  className="p-1.5 bg-amber-500/10 border border-amber-500/20 rounded flex items-center justify-between"
+                >
+                  <div className="truncate pr-2">
+                    <div className="text-amber-200 font-semibold">{thought.topic}</div>
+                    <div className="text-[10px] text-slate-400 truncate">
+                      {thought.sentenceStart || thought.intendedClaim}
+                    </div>
+                  </div>
+                  <button
+                    onClick={() => recoverAbandonedThought(thought.id)}
+                    className="text-[9px] px-1.5 py-0.5 bg-amber-500/20 hover:bg-amber-500/30 text-amber-300 rounded border border-amber-500/40 font-sans flex-shrink-0"
+                  >
+                    Recover
+                  </button>
+                </div>
+              ))}
+            </div>
+          ) : (
+            <span className="text-slate-500 text-[10px]">None active</span>
+          )}
+        </div>
+
+        {/* Questions Tracker */}
+        <div>
+          <div className="flex items-center justify-between">
+            <span className="text-slate-500 uppercase text-[9px]">QUESTIONS</span>
+            <span className="text-slate-400 font-mono text-[10px]">
+              {unresolvedQuestions?.length || 0} open / {answeredQuestions?.length || 0} answered
+            </span>
+          </div>
+          {unresolvedQuestions && unresolvedQuestions.length > 0 && (
+            <div className="mt-1 space-y-1">
+              {unresolvedQuestions.map((q) => (
+                <div
+                  key={q.id}
+                  className="p-1.5 bg-sky-500/10 border border-sky-500/20 rounded text-[10px]"
+                >
+                  <div className="text-sky-300 font-semibold">
+                    {q.askedBy === 'user' ? 'You' : 'Other'}: &ldquo;{q.questionText}&rdquo;
+                  </div>
+                </div>
+              ))}
             </div>
           )}
         </div>

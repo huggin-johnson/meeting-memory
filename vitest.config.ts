@@ -13,6 +13,7 @@ export default defineConfig({
         __dirname,
         'packages/transcription/src/index.ts',
       ),
+      '@meeting-memory/intelligence': path.resolve(__dirname, 'packages/intelligence/src/index.ts'),
     },
   },
   test: {

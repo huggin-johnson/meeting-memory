@@ -4,6 +4,7 @@
     { "path": "./packages/shared" },
     { "path": "./packages/context-engine" },
     { "path": "./packages/transcription" },
+    { "path": "./packages/intelligence" },
     { "path": "./apps/desktop" }
   ]
 }
