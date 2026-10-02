@@ -5,13 +5,13 @@ import { useMeetingStore } from '../store/useMeetingStore';
 
 export const DebugPanel: React.FC = () => {
   const { showDebugPanel, setShowDebugPanel } = useHudStore();
-  const { state } = useMeetingStore();
+  const { state, currentTurn, speechMetrics, simulateFumbleScenario } = useMeetingStore();
 
   if (!showDebugPanel) {
     return null;
   }
 
-  const { currentTopic, activeThought, detectedFumble, lastIntervention } = state;
+  const { currentTopic, activeThought, detectedFumble, lastIntervention, recentTranscript } = state;
 
   return (
     <div className="absolute inset-0 z-40 bg-slate-950/95 backdrop-blur-md p-3 overflow-y-auto text-[11px] font-mono select-text border border-sky-500/30">
@@ -26,6 +26,78 @@ export const DebugPanel: React.FC = () => {
       </div>
 
       <div className="mt-2.5 space-y-2.5">
+        {/* Live Speech & Transcript Monitor */}
+        <div className="p-2 bg-slate-900/80 border border-sky-500/20 rounded">
+          <div className="flex items-center justify-between text-[9px] uppercase tracking-wider text-sky-400 mb-1">
+            <span className="font-bold">LIVE TRANSCRIPT</span>
+            <div className="flex items-center space-x-2">
+              <button
+                onClick={simulateFumbleScenario}
+                className="text-[9px] px-1.5 py-0.5 bg-purple-500/20 hover:bg-purple-500/30 text-purple-300 rounded border border-purple-500/30 font-sans normal-case"
+              >
+                Simulate Fumble
+              </button>
+              <span className="text-slate-400 font-mono">
+                {speechMetrics ? `${speechMetrics.wordsPerMinute} WPM` : '0 WPM'}
+              </span>
+            </div>
+          </div>
+
+          <div className="text-slate-200 text-xs bg-black/40 p-1.5 rounded min-h-[30px] border border-white/5 break-words">
+            {currentTurn ? (
+              <span>
+                <span className="text-sky-300 font-bold">You: </span>
+                <span className="text-slate-100">&ldquo;{currentTurn.text}&rdquo;</span>
+                {!currentTurn.isFinal && <span className="animate-pulse text-sky-400"> ...</span>}
+              </span>
+            ) : recentTranscript && recentTranscript.length > 0 ? (
+              <span>
+                <span className="text-sky-300 font-bold">You: </span>
+                <span className="text-slate-100">
+                  &ldquo;{recentTranscript[recentTranscript.length - 1]?.text}&rdquo;
+                </span>
+              </span>
+            ) : (
+              <span className="text-slate-500 italic">
+                Listening for speech or simulated turn...
+              </span>
+            )}
+          </div>
+
+          {recentTranscript && recentTranscript.length > 0 && (
+            <div className="mt-2 space-y-1">
+              <span className="text-[9px] text-slate-500 uppercase tracking-wider block">
+                Recent Speech Turns:
+              </span>
+              <div className="space-y-0.5 max-h-24 overflow-y-auto">
+                {recentTranscript.slice(-4).map((t, idx) => (
+                  <div key={idx} className="text-[10px] text-slate-300 flex items-start space-x-1">
+                    <span className="text-sky-400 font-semibold">
+                      {t.speaker === 'user' ? 'You:' : 'Other:'}
+                    </span>
+                    <span className="text-slate-300 truncate">{t.text}</span>
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
+
+          {speechMetrics && (
+            <div className="mt-1.5 grid grid-cols-3 gap-1 text-[9px] text-slate-400">
+              <div>
+                Pause: <span className="text-amber-300">{speechMetrics.pauseDurationMs}ms</span>
+              </div>
+              <div>
+                Fillers: <span className="text-amber-300">{speechMetrics.fillerCount}</span> (
+                {speechMetrics.fillerDensity}%)
+              </div>
+              <div>
+                Restarts: <span className="text-amber-300">{speechMetrics.restartsDetected}</span>
+              </div>
+            </div>
+          )}
+        </div>
+
         {/* Current Topic */}
         <div>
           <span className="text-slate-500 block uppercase text-[9px]">CURRENT TOPIC</span>

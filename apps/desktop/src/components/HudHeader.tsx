@@ -8,6 +8,9 @@ import {
   Minus,
   Sparkles,
   BookOpen,
+  Mic,
+  MicOff,
+  Play,
 } from 'lucide-react';
 import { useHudStore } from '../store/useHudStore';
 import { useMeetingStore } from '../store/useMeetingStore';
@@ -23,7 +26,8 @@ export const HudHeader: React.FC = () => {
     setShowDebugPanel,
   } = useHudStore();
 
-  const { state, triggerManualFallback } = useMeetingStore();
+  const { state, isMicActive, toggleMicrophone, simulateFumbleScenario, triggerManualFallback } =
+    useMeetingStore();
 
   const handleMinimize = () => {
     if (typeof window !== 'undefined' && window.meetingMemory) {
@@ -72,6 +76,28 @@ export const HudHeader: React.FC = () => {
           className="p-1 rounded hover:bg-white/10 hover:text-amber-400 transition"
         >
           <Sparkles className="w-3.5 h-3.5" />
+        </button>
+
+        {/* Microphone Toggle */}
+        <button
+          onClick={toggleMicrophone}
+          title={isMicActive ? 'Mute Microphone' : 'Unmute Microphone'}
+          className={`p-1 rounded transition ${
+            isMicActive
+              ? 'text-emerald-400 bg-emerald-950/40 hover:bg-emerald-900/50'
+              : 'text-red-400 bg-red-950/30 hover:bg-red-900/40'
+          }`}
+        >
+          {isMicActive ? <Mic className="w-3.5 h-3.5" /> : <MicOff className="w-3.5 h-3.5" />}
+        </button>
+
+        {/* Simulate Canonical Fumble Demo */}
+        <button
+          onClick={simulateFumbleScenario}
+          title="Simulate Canonical Fumble (Algolia scenario)"
+          className="p-1 rounded hover:bg-white/10 hover:text-purple-400 transition"
+        >
+          <Play className="w-3.5 h-3.5" />
         </button>
 
         {/* Debug Panel Toggle */}

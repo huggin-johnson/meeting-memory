@@ -1,5 +1,13 @@
 import { create } from 'zustand';
-import { MeetingState, Intervention } from '@meeting-memory/shared';
+import { MeetingState, Intervention, TranscriptTurn } from '@meeting-memory/shared';
+import {
+  WebSpeechProvider,
+  MockTranscriptionProvider,
+  SpeechMetrics,
+  calculateSpeechMetrics,
+} from '@meeting-memory/transcription';
+
+let localSpeechProvider: WebSpeechProvider | MockTranscriptionProvider | null = null;
 
 // Initial demo placeholder state matching PRD
 const initialPlaceholderState: MeetingState = {
@@ -83,17 +91,25 @@ const initialPlaceholderState: MeetingState = {
 interface MeetingStoreState {
   state: MeetingState;
   activeCue: Intervention | null;
+  isMicActive: boolean;
+  currentTurn: TranscriptTurn | null;
+  speechMetrics: SpeechMetrics | null;
   initSession: () => Promise<void>;
   setMeetingState: (state: MeetingState) => void;
   setActiveCue: (cue: Intervention | null) => void;
   dismissCue: () => void;
+  toggleMicrophone: () => Promise<void>;
+  simulateFumbleScenario: () => Promise<void>;
   triggerManualFallback: () => Promise<void>;
   discardSession: () => Promise<void>;
 }
 
-export const useMeetingStore = create<MeetingStoreState>((set) => ({
+export const useMeetingStore = create<MeetingStoreState>((set, get) => ({
   state: initialPlaceholderState,
   activeCue: initialPlaceholderState.lastIntervention || null,
+  isMicActive: true,
+  currentTurn: null,
+  speechMetrics: null,
 
   initSession: async () => {
     if (typeof window !== 'undefined' && window.meetingMemory) {
@@ -111,9 +127,27 @@ export const useMeetingStore = create<MeetingStoreState>((set) => ({
 
       // Listen for push updates from Electron Main
       window.meetingMemory.onMeetingStateUpdate((newState) => {
+        const metrics = calculateSpeechMetrics(newState.recentTranscript);
         set({
           state: newState,
           activeCue: newState.lastIntervention || null,
+          speechMetrics: metrics,
+        });
+      });
+
+      window.meetingMemory.onTranscriptUpdate((turn) => {
+        set((prev) => {
+          const updatedTurns = [...prev.state.recentTranscript];
+          const existingIdx = updatedTurns.findIndex((t) => t.id === turn.id);
+          if (existingIdx >= 0) {
+            updatedTurns[existingIdx] = turn;
+          } else {
+            updatedTurns.push(turn);
+          }
+          return {
+            currentTurn: turn,
+            speechMetrics: calculateSpeechMetrics(updatedTurns),
+          };
         });
       });
 
@@ -129,6 +163,47 @@ export const useMeetingStore = create<MeetingStoreState>((set) => ({
 
   dismissCue: () => set({ activeCue: null }),
 
+  toggleMicrophone: async () => {
+    const isCurrentlyActive = get().isMicActive;
+    if (isCurrentlyActive) {
+      if (localSpeechProvider) {
+        localSpeechProvider.stop();
+        localSpeechProvider = null;
+      }
+      if (typeof window !== 'undefined' && window.meetingMemory) {
+        await window.meetingMemory.stopTranscription();
+      }
+      set({ isMicActive: false, currentTurn: null });
+    } else {
+      if (WebSpeechProvider.isSupported()) {
+        localSpeechProvider = new WebSpeechProvider();
+      } else {
+        localSpeechProvider = new MockTranscriptionProvider();
+      }
+
+      localSpeechProvider.onTurn((turn) => {
+        set({ currentTurn: turn });
+        if (typeof window !== 'undefined' && window.meetingMemory) {
+          window.meetingMemory.submitTranscriptTurn(turn);
+        }
+      });
+
+      localSpeechProvider.start();
+      if (typeof window !== 'undefined' && window.meetingMemory) {
+        await window.meetingMemory.startTranscription();
+      }
+      set({ isMicActive: true });
+    }
+  },
+
+  simulateFumbleScenario: async () => {
+    // Visually clear previous cue so the recovery card visibly animates upon fumble
+    set({ activeCue: null });
+    if (typeof window !== 'undefined' && window.meetingMemory) {
+      await window.meetingMemory.simulateFumble();
+    }
+  },
+
   triggerManualFallback: async () => {
     if (typeof window !== 'undefined' && window.meetingMemory) {
       const cue = await window.meetingMemory.triggerFallback();
@@ -139,11 +214,18 @@ export const useMeetingStore = create<MeetingStoreState>((set) => ({
   },
 
   discardSession: async () => {
+    if (localSpeechProvider) {
+      localSpeechProvider.stop();
+      localSpeechProvider = null;
+    }
     if (typeof window !== 'undefined' && window.meetingMemory) {
       await window.meetingMemory.discardSession();
     }
     set({
       activeCue: null,
+      isMicActive: false,
+      currentTurn: null,
+      speechMetrics: null,
       state: {
         ...initialPlaceholderState,
         status: 'idle',

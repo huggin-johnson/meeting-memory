@@ -9,6 +9,10 @@ export default defineConfig({
         __dirname,
         'packages/context-engine/src/index.ts',
       ),
+      '@meeting-memory/transcription': path.resolve(
+        __dirname,
+        'packages/transcription/src/index.ts',
+      ),
     },
   },
   test: {
