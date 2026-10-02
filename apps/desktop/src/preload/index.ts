@@ -68,6 +68,20 @@ const api: MeetingMemoryApi = {
   getPrepBrief: (meetingId?: string): Promise<MeetingPrepBrief | null> =>
     ipcRenderer.invoke(IPC_CHANNELS.MEETING_GET_PREP_BRIEF, meetingId),
 
+  // Transcription controls
+  startTranscription: (config?: {
+    language?: string;
+    speaker?: 'user' | 'other' | 'unknown';
+  }): Promise<boolean> => ipcRenderer.invoke(IPC_CHANNELS.TRANSCRIPTION_START, config),
+
+  stopTranscription: (): Promise<boolean> => ipcRenderer.invoke(IPC_CHANNELS.TRANSCRIPTION_STOP),
+
+  submitTranscriptTurn: (turn: TranscriptTurn): Promise<void> =>
+    ipcRenderer.invoke(IPC_CHANNELS.TRANSCRIPTION_SUBMIT_TURN, turn),
+
+  simulateFumble: (): Promise<void> =>
+    ipcRenderer.invoke(IPC_CHANNELS.TRANSCRIPTION_SIMULATE_FUMBLE),
+
   // Event listener subscriptions with clean teardown
   onMeetingStateUpdate: (callback: (state: MeetingState) => void) => {
     const handler = (_event: IpcRendererEvent, state: MeetingState) => callback(state);

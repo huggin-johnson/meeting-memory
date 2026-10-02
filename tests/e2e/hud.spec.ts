@@ -81,6 +81,25 @@ test.describe('Meeting Memory HUD E2E Verification', () => {
     const updatedTitle = window.locator('text=Sprint Demo — Search Improvements');
     await expect(updatedTitle.first()).toBeVisible();
 
+    // Open Debug Monitor to verify Live Transcript UI
+    const debugBtn = window.locator('button[title="Toggle Inspection / Debug Mode"]');
+    await debugBtn.click();
+
+    const liveTranscriptSection = window.locator('text=LIVE TRANSCRIPT');
+    await expect(liveTranscriptSection).toBeVisible();
+
+    // Trigger canonical fumble simulation inside Debug Panel
+    const simulateFumbleBtn = window.locator('button:has-text("Simulate Fumble")');
+    await simulateFumbleBtn.click();
+
+    // Wait for the simulated turn to appear in the transcript history
+    const transcriptText = window.locator('text=The reason we chose Algolia was');
+    await expect(transcriptText.first()).toBeVisible({ timeout: 10000 });
+
+    // Also verify the second fumble utterance
+    const fumbleUtterance = window.locator('text=uh basically so');
+    await expect(fumbleUtterance.first()).toBeVisible({ timeout: 10000 });
+
     await electronApp.close();
   });
 });

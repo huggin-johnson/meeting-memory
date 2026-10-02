@@ -58,6 +58,12 @@ export const IPC_CHANNELS = {
   MEETING_ADD_CONTEXT_TEXT: 'meeting:add-context-text',
   MEETING_GET_PREP_BRIEF: 'meeting:get-prep-brief',
 
+  // Transcription Controls
+  TRANSCRIPTION_START: 'transcription:start',
+  TRANSCRIPTION_STOP: 'transcription:stop',
+  TRANSCRIPTION_SUBMIT_TURN: 'transcription:submit-turn',
+  TRANSCRIPTION_SIMULATE_FUMBLE: 'transcription:simulate-fumble',
+
   // Push notifications (Main -> Renderer)
   ON_MEETING_STATE_UPDATE: 'meeting:state-updated',
   ON_TRANSCRIPT_UPDATE: 'meeting:transcript-updated',
@@ -105,6 +111,15 @@ export interface MeetingMemoryApi {
   parseContextFile: (filePath: string) => Promise<ContextChunk[]>;
   addContextText: (text: string, sourceName?: string) => Promise<ContextChunk[]>;
   getPrepBrief: (meetingId?: string) => Promise<MeetingPrepBrief | null>;
+
+  // Transcription controls
+  startTranscription: (config?: {
+    language?: string;
+    speaker?: 'user' | 'other' | 'unknown';
+  }) => Promise<boolean>;
+  stopTranscription: () => Promise<boolean>;
+  submitTranscriptTurn: (turn: TranscriptTurn) => Promise<void>;
+  simulateFumble: () => Promise<void>;
 
   // Event subscriptions (strictly typed teardown callbacks)
   onMeetingStateUpdate: (callback: (state: MeetingState) => void) => () => void;

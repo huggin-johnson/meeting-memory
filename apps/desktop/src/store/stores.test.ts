@@ -65,4 +65,24 @@ describe('Desktop Meeting State Store', () => {
     useMeetingStore.getState().dismissCue();
     expect(useMeetingStore.getState().activeCue).toBeNull();
   });
+
+  it('toggles microphone state cleanly', async () => {
+    expect(useMeetingStore.getState().isMicActive).toBe(true);
+
+    await useMeetingStore.getState().toggleMicrophone();
+    expect(useMeetingStore.getState().isMicActive).toBe(false);
+
+    await useMeetingStore.getState().toggleMicrophone();
+    expect(useMeetingStore.getState().isMicActive).toBe(true);
+  });
+
+  it('resets ephemeral session data and active turn on discardSession()', async () => {
+    await useMeetingStore.getState().discardSession();
+    const meetingState = useMeetingStore.getState().state;
+    expect(meetingState.status).toBe('idle');
+    expect(meetingState.recentTranscript).toHaveLength(0);
+    expect(meetingState.activeThought).toBeUndefined();
+    expect(useMeetingStore.getState().activeCue).toBeNull();
+    expect(useMeetingStore.getState().currentTurn).toBeNull();
+  });
 });

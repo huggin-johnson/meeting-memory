@@ -10,6 +10,7 @@ import {
   MeetingPrepBrief,
   CreateMeetingRequest,
   AgendaItem,
+  TranscriptTurn,
   logger,
 } from '@meeting-memory/shared';
 import {
@@ -22,6 +23,7 @@ import {
   ContextRetrievalEngine,
   ParsedDocument,
 } from '@meeting-memory/context-engine';
+import { TranscriptBuffer, MockTranscriptionProvider } from '@meeting-memory/transcription';
 import {
   getHudWindow,
   getCurrentSettings,
@@ -33,6 +35,8 @@ import {
 let currentRetrievalEngine = new ContextRetrievalEngine();
 let activeChunks: ContextChunk[] = [];
 let currentPrepBrief: MeetingPrepBrief | null = null;
+const sessionTranscriptBuffer = new TranscriptBuffer();
+const mockSttProvider = new MockTranscriptionProvider();
 
 // Initial state for demo
 let currentMeetingState: MeetingState = {
@@ -140,6 +144,13 @@ export function broadcastMeetingState(state: MeetingState): void {
   const win = getHudWindow();
   if (win && !win.isDestroyed()) {
     win.webContents.send(IPC_CHANNELS.ON_MEETING_STATE_UPDATE, state);
+  }
+}
+
+export function broadcastTranscriptTurn(turn: TranscriptTurn): void {
+  const win = getHudWindow();
+  if (win && !win.isDestroyed()) {
+    win.webContents.send(IPC_CHANNELS.ON_TRANSCRIPT_UPDATE, turn);
   }
 }
 
@@ -334,6 +345,7 @@ export function registerIpcHandlers(): void {
 
   ipcMain.handle(IPC_CHANNELS.MEETING_DISCARD_SESSION, (): boolean => {
     // Ephemeral discard - wipe live session data
+    sessionTranscriptBuffer.clear();
     currentMeetingState = {
       ...currentMeetingState,
       recentTranscript: [],
@@ -424,6 +436,79 @@ export function registerIpcHandlers(): void {
       return currentPrepBrief;
     },
   );
+
+  // Transcription controls
+  ipcMain.handle(
+    IPC_CHANNELS.TRANSCRIPTION_START,
+    (_event, config?: { language?: string; speaker?: 'user' | 'other' | 'unknown' }): boolean => {
+      logger.info('Transcription started', { config });
+      currentMeetingState = {
+        ...currentMeetingState,
+        status: 'listening',
+      };
+      broadcastMeetingState(currentMeetingState);
+      return true;
+    },
+  );
+
+  ipcMain.handle(IPC_CHANNELS.TRANSCRIPTION_STOP, (): boolean => {
+    logger.info('Transcription stopped');
+    currentMeetingState = {
+      ...currentMeetingState,
+      status: 'paused',
+    };
+    broadcastMeetingState(currentMeetingState);
+    return true;
+  });
+
+  ipcMain.handle(IPC_CHANNELS.TRANSCRIPTION_SUBMIT_TURN, (_event, turn: TranscriptTurn): void => {
+    sessionTranscriptBuffer.addTurn(turn);
+    broadcastTranscriptTurn(turn);
+
+    const metrics = sessionTranscriptBuffer.getSpeechMetrics();
+    currentMeetingState.recentTranscript = sessionTranscriptBuffer.getAllTurns();
+
+    // If noticeable fillers or restarts detected, update fumble signal indicators
+    if (metrics.fillerCount > 0 || metrics.restartsDetected > 0) {
+      currentMeetingState.detectedFumble = {
+        id: `fumble-turn-${Date.now()}`,
+        timestamp: Date.now(),
+        confidence: Math.min(95, 40 + metrics.fillerDensity * 1.5 + metrics.restartsDetected * 15),
+        level: metrics.fillerCount >= 2 ? 'likely_fumble' : 'potential_fumble',
+        signals: {
+          pauseDurationMs: metrics.pauseDurationMs,
+          pauseSignal: Math.min(1.0, metrics.pauseDurationMs / 4000),
+          fillerDensity: metrics.fillerDensity,
+          fillerSignal: Math.min(1.0, metrics.fillerCount / 3),
+          restartDetected: metrics.restartsDetected > 0,
+          restartSignal: metrics.restartsDetected > 0 ? 0.8 : 0.0,
+          sentenceIncompleteness: 0.8,
+          semanticDriftSignal: 0.5,
+          repetitionSignal: metrics.restartsDetected > 0 ? 0.7 : 0.0,
+          topicDriftSignal: 0.2,
+          activeThoughtIncompleteness: 0.75,
+        },
+      };
+    }
+
+    broadcastMeetingState(currentMeetingState);
+  });
+
+  ipcMain.handle(IPC_CHANNELS.TRANSCRIPTION_SIMULATE_FUMBLE, async (): Promise<void> => {
+    logger.info('Simulating canonical PRD fumble scenario');
+    const unsubscribe = mockSttProvider.onTurn((turn) => {
+      sessionTranscriptBuffer.addTurn(turn);
+      broadcastTranscriptTurn(turn);
+      currentMeetingState.recentTranscript = sessionTranscriptBuffer.getAllTurns();
+      broadcastMeetingState(currentMeetingState);
+    });
+
+    try {
+      await mockSttProvider.simulateCanonicalFumble();
+    } finally {
+      unsubscribe();
+    }
+  });
 
   logger.info('Registered all IPC handlers successfully');
 }

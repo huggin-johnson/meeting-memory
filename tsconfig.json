@@ -3,6 +3,7 @@
   "references": [
     { "path": "./packages/shared" },
     { "path": "./packages/context-engine" },
+    { "path": "./packages/transcription" },
     { "path": "./apps/desktop" }
   ]
 }
