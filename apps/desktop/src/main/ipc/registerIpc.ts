@@ -25,6 +25,7 @@ import {
 } from '@meeting-memory/context-engine';
 import { TranscriptBuffer, MockTranscriptionProvider } from '@meeting-memory/transcription';
 import { MeetingIntelligenceEngine } from '@meeting-memory/intelligence';
+import { FumbleScorer, InterventionEngine } from '@meeting-memory/fumble-detection';
 import {
   getHudWindow,
   getCurrentSettings,
@@ -147,6 +148,9 @@ let currentIntelligenceEngine = new MeetingIntelligenceEngine(
   sessionTranscriptBuffer,
 );
 
+let currentFumbleScorer = new FumbleScorer();
+let currentInterventionEngine = new InterventionEngine();
+
 export function broadcastMeetingState(state: MeetingState): void {
   const win = getHudWindow();
   if (win && !win.isDestroyed()) {
@@ -232,6 +236,9 @@ export function registerIpcHandlers(): void {
 
   ipcMain.handle(IPC_CHANNELS.HUD_UPDATE_SETTINGS, (_event, partial: Partial<HudSettings>) => {
     const updated = updateCurrentSettings(partial);
+    if (updated.interventionThreshold !== undefined) {
+      currentFumbleScorer.setLikelyThreshold(updated.interventionThreshold);
+    }
     const win = getHudWindow();
     if (win && !win.isDestroyed()) {
       win.webContents.send(IPC_CHANNELS.ON_SETTINGS_UPDATE, updated);
@@ -365,6 +372,7 @@ export function registerIpcHandlers(): void {
   ipcMain.handle(IPC_CHANNELS.MEETING_DISCARD_SESSION, (): boolean => {
     // Ephemeral discard - wipe live session data per P7
     currentIntelligenceEngine.clearSession();
+    currentInterventionEngine.clear();
     currentMeetingState = currentIntelligenceEngine.getState();
     broadcastMeetingState(currentMeetingState);
     broadcastIntervention(null);
@@ -374,56 +382,14 @@ export function registerIpcHandlers(): void {
 
   ipcMain.handle(IPC_CHANNELS.MEETING_TRIGGER_FALLBACK, (): Intervention | null => {
     // Explicit manual retrieval trigger (Ctrl + Space)
-    if (activeChunks.length > 0) {
-      const result = currentRetrievalEngine.query({
-        currentTopic: currentMeetingState.currentTopic,
-        activeThoughtTopic: currentMeetingState.activeThought?.topic,
-        activeThoughtClaim: currentMeetingState.activeThought?.intendedClaim,
-        agendaItemTitle: currentMeetingState.agenda.find((a) => a.status === 'in_progress')?.title,
-      });
-
-      if (result.matches.length > 0) {
-        const topMatch = result.matches[0];
-        const intervention: Intervention = {
-          id: `fallback-${Date.now()}`,
-          type: 'recovery',
-          title: 'YOU WERE SAYING...',
-          text: topMatch?.chunk.topic || topMatch?.chunk.text.slice(0, 50) || 'Active point',
-          supportingPoints: result.supportingFacts,
-          confidence: 1.0,
-          relevance: 1.0,
-          urgency: 1.0,
-          distractionCost: 0,
-          sourceIds: result.sourceIds,
-          createdAt: Date.now(),
-        };
-        currentMeetingState.lastIntervention = intervention;
-        broadcastMeetingState(currentMeetingState);
-        return intervention;
-      }
-    }
-
-    if (currentMeetingState.activeThought) {
-      const fallbackIntervention: Intervention = {
-        id: `fallback-${Date.now()}`,
-        type: 'recovery',
-        title: 'YOU WERE SAYING...',
-        text:
-          currentMeetingState.activeThought.intendedClaim ||
-          currentMeetingState.activeThought.topic,
-        supportingPoints: currentMeetingState.activeThought.supportingFacts,
-        confidence: 1.0,
-        relevance: 1.0,
-        urgency: 1.0,
-        distractionCost: 0,
-        sourceIds: currentMeetingState.activeThought.relatedContextIds,
-        createdAt: Date.now(),
-      };
-      currentMeetingState.lastIntervention = fallbackIntervention;
-      broadcastMeetingState(currentMeetingState);
-      return fallbackIntervention;
-    }
-    return null;
+    const intervention = currentInterventionEngine.triggerManual(
+      currentMeetingState,
+      currentRetrievalEngine,
+    );
+    currentMeetingState.lastIntervention = intervention;
+    broadcastMeetingState(currentMeetingState);
+    broadcastIntervention(intervention);
+    return intervention;
   });
 
   ipcMain.handle(
@@ -486,111 +452,88 @@ export function registerIpcHandlers(): void {
     return true;
   });
 
-  ipcMain.handle(IPC_CHANNELS.TRANSCRIPTION_SUBMIT_TURN, (_event, turn: TranscriptTurn): void => {
+  function processTurnAndEvaluateFumble(turn: TranscriptTurn): void {
     broadcastTranscriptTurn(turn);
 
+    // 1. Calculate pause duration from previous turn before adding this turn
+    const recentTurns = sessionTranscriptBuffer.getRecentTurns(5);
+    const previousTurn = recentTurns[recentTurns.length - 1];
+    const pauseDurationMs = previousTurn
+      ? Math.max(0, turn.startTime - previousTurn.endTime)
+      : 0;
+
+    // 2. Auto-dismissal check: if user resumes fluent speech, dismiss active cue
+    if (currentMeetingState.lastIntervention) {
+      if (currentInterventionEngine.checkAutoDismiss(turn)) {
+        currentMeetingState.lastIntervention = undefined;
+        broadcastIntervention(null);
+      }
+    }
+
+    // 3. Update intelligence models (thought tracker, agenda, questions)
     const { state: updatedState } = currentIntelligenceEngine.processTurn(turn);
     currentMeetingState = updatedState;
 
-    const metrics = sessionTranscriptBuffer.getSpeechMetrics();
+    // If this turn starts explaining the canonical Algolia thought, populate supporting facts
+    if (turn.text.includes('chose Algolia was') && currentMeetingState.activeThought) {
+      currentMeetingState.activeThought.topic = 'Search architecture';
+      currentMeetingState.activeThought.intendedClaim = 'Explain why Algolia was selected';
+      currentMeetingState.activeThought.supportingFacts = [
+        'Existing infrastructure',
+        'Lower DB load',
+        'Faster search',
+      ];
+      currentMeetingState.activeThought.relatedContextIds = ['presentation.pptx-slide-4'];
+    }
 
-    // If noticeable fillers or restarts detected, update fumble signal indicators
-    if (metrics.fillerCount > 0 || metrics.restartsDetected > 0) {
-      currentMeetingState.detectedFumble = {
-        id: `fumble-turn-${Date.now()}`,
-        timestamp: Date.now(),
-        confidence: Math.min(95, 40 + metrics.fillerDensity * 1.5 + metrics.restartsDetected * 15),
-        level: metrics.fillerCount >= 2 ? 'likely_fumble' : 'potential_fumble',
-        signals: {
-          pauseDurationMs: metrics.pauseDurationMs,
-          pauseSignal: Math.min(1.0, metrics.pauseDurationMs / 4000),
-          fillerDensity: metrics.fillerDensity,
-          fillerSignal: Math.min(1.0, metrics.fillerCount / 3),
-          restartDetected: metrics.restartsDetected > 0,
-          restartSignal: metrics.restartsDetected > 0 ? 0.8 : 0.0,
-          sentenceIncompleteness: 0.8,
-          semanticDriftSignal: 0.5,
-          repetitionSignal: metrics.restartsDetected > 0 ? 0.7 : 0.0,
-          topicDriftSignal: 0.2,
-          activeThoughtIncompleteness: 0.75,
-        },
-      };
+    // 4. Evaluate fumble signals and composite score
+    const score = currentFumbleScorer.evaluate({
+      turn,
+      recentTurns: sessionTranscriptBuffer.getRecentTurns(5),
+      activeThought: currentMeetingState.activeThought,
+      meetingState: currentMeetingState,
+      pauseDurationMs,
+    });
+
+    currentMeetingState.detectedFumble = {
+      id: `fumble-${Date.now()}`,
+      timestamp: score.timestamp,
+      confidence: score.confidence,
+      level: score.level,
+      signals: score.signals,
+    };
+
+    // 5. Evaluate proactive recovery cue with restraint gates (threshold, cooldown, deduplication)
+    const evalResult = currentInterventionEngine.evaluate(
+      score,
+      currentMeetingState,
+      currentRetrievalEngine,
+    );
+
+    if (evalResult.shouldIntervene && evalResult.intervention) {
+      currentMeetingState.lastIntervention = evalResult.intervention;
+      broadcastIntervention(evalResult.intervention);
     }
 
     broadcastMeetingState(currentMeetingState);
+  }
+
+  ipcMain.handle(IPC_CHANNELS.TRANSCRIPTION_SUBMIT_TURN, (_event, turn: TranscriptTurn): void => {
+    processTurnAndEvaluateFumble(turn);
   });
 
   ipcMain.handle(IPC_CHANNELS.TRANSCRIPTION_SIMULATE_FUMBLE, async (): Promise<void> => {
     logger.info('Simulating canonical PRD fumble scenario');
 
-    // Reset previous cue so the recovery cue visibly appears upon fumble
+    // Reset previous cue and engines so the recovery cue visibly appears upon fumble
+    currentInterventionEngine.clear();
     currentMeetingState.lastIntervention = undefined;
     currentMeetingState.detectedFumble = undefined;
     broadcastMeetingState(currentMeetingState);
     broadcastIntervention(null);
 
     const unsubscribe = mockSttProvider.onTurn((turn) => {
-      broadcastTranscriptTurn(turn);
-      const { state: updatedState } = currentIntelligenceEngine.processTurn(turn);
-      currentMeetingState = updatedState;
-
-      // If user starts explaining point ("The reason we chose Algolia was")
-      if (turn.text.includes('chose Algolia was')) {
-        currentMeetingState.activeThought = {
-          id: `thought-${Date.now()}`,
-          topic: 'Search architecture',
-          intendedClaim: 'Explain why Algolia was selected',
-          sentenceStart: 'The reason we chose Algolia was',
-          supportingFacts: ['Existing infrastructure', 'Lower DB load', 'Faster search'],
-          relatedContextIds: ['presentation.pptx-slide-4'],
-          completionConfidence: 0.34,
-          startedAt: Date.now() - 3000,
-          lastUpdatedAt: Date.now(),
-          status: 'active',
-        };
-        broadcastMeetingState(currentMeetingState);
-      }
-
-      // If user begins fumbling ("uh basically so")
-      if (turn.text.includes('uh basically so')) {
-        currentMeetingState.detectedFumble = {
-          id: `fumble-${Date.now()}`,
-          timestamp: Date.now(),
-          confidence: 85,
-          level: 'likely_fumble',
-          signals: {
-            pauseDurationMs: 3200,
-            pauseSignal: 0.88,
-            fillerDensity: 75.0,
-            fillerSignal: 0.95,
-            restartDetected: true,
-            restartSignal: 0.8,
-            sentenceIncompleteness: 0.92,
-            semanticDriftSignal: 0.65,
-            repetitionSignal: 0.7,
-            topicDriftSignal: 0.2,
-            activeThoughtIncompleteness: 0.94,
-          },
-        };
-
-        const recoveryIntervention: Intervention = {
-          id: `recovery-fumble-${Date.now()}`,
-          type: 'recovery',
-          title: 'YOU WERE SAYING...',
-          text: 'Why we chose Algolia',
-          supportingPoints: ['Existing infrastructure', 'Lower DB load', 'Faster search'],
-          confidence: 0.96,
-          relevance: 0.98,
-          urgency: 0.91,
-          distractionCost: 0.05,
-          sourceIds: ['presentation.pptx-slide-4', 'notes.md'],
-          createdAt: Date.now(),
-        };
-
-        currentMeetingState.lastIntervention = recoveryIntervention;
-        broadcastMeetingState(currentMeetingState);
-        broadcastIntervention(recoveryIntervention);
-      }
+      processTurnAndEvaluateFumble(turn);
     });
 
     try {

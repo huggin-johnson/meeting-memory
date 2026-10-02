@@ -117,9 +117,24 @@ export function detectRestarts(text: string): {
 export function calculateSpeechMetrics(
   turns: TranscriptTurn[],
   windowMs: number = 60000,
-  currentTime: number = Date.now(),
+  currentTime?: number,
 ): SpeechMetrics {
-  const windowStart = currentTime - windowMs;
+  if (turns.length === 0) {
+    return {
+      wordCount: 0,
+      wordsPerMinute: 0,
+      durationMs: 0,
+      pauseDurationMs: 0,
+      fillerCount: 0,
+      fillerDensity: 0,
+      fillersDetected: [],
+      restartsDetected: 0,
+    };
+  }
+
+  const latestTurnEnd = turns[turns.length - 1]?.endTime || 0;
+  const effectiveCurrentTime = currentTime ?? (latestTurnEnd > 0 ? latestTurnEnd : Date.now());
+  const windowStart = effectiveCurrentTime - windowMs;
   const recentTurns = turns.filter((t) => t.endTime >= windowStart || t.startTime >= windowStart);
 
   if (recentTurns.length === 0) {
@@ -164,7 +179,7 @@ export function calculateSpeechMetrics(
 
   // Pause duration: time since end of the latest turn
   const latestTurn = recentTurns[recentTurns.length - 1];
-  const pauseDurationMs = latestTurn ? Math.max(0, currentTime - latestTurn.endTime) : 0;
+  const pauseDurationMs = latestTurn ? Math.max(0, effectiveCurrentTime - latestTurn.endTime) : 0;
 
   return {
     wordCount: totalWords,

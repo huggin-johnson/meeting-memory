@@ -107,6 +107,16 @@ test.describe('Meeting Memory HUD E2E Verification', () => {
     const fumbleUtterance = window.locator('text=uh basically so');
     await expect(fumbleUtterance.first()).toBeVisible({ timeout: 10000 });
 
+    // Verify proactive recovery intervention is detected and displayed in debug monitor
+    const activeIntervention = window.locator('text=ACTIVE INTERVENTION');
+    await expect(activeIntervention.first()).toBeVisible({ timeout: 10000 });
+
+    // Close debug panel via its close button and verify proactive recovery cue card is surfaced in HUD
+    const closeDebugBtn = window.locator('button[title="Close Debug Monitor"]');
+    await closeDebugBtn.click();
+    const cueHeader = window.locator('text=YOU WERE SAYING...');
+    await expect(cueHeader.first()).toBeVisible({ timeout: 10000 });
+
     await electronApp.close();
   });
 });

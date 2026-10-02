@@ -8,14 +8,16 @@
       "@meeting-memory/shared": ["../../packages/shared/dist/index.d.ts"],
       "@meeting-memory/context-engine": ["../../packages/context-engine/dist/index.d.ts"],
       "@meeting-memory/transcription": ["../../packages/transcription/dist/index.d.ts"],
-      "@meeting-memory/intelligence": ["../../packages/intelligence/dist/index.d.ts"]
+      "@meeting-memory/intelligence": ["../../packages/intelligence/dist/index.d.ts"],
+      "@meeting-memory/fumble-detection": ["../../packages/fumble-detection/dist/index.d.ts"]
     }
   },
   "references": [
     { "path": "../../packages/shared" },
     { "path": "../../packages/context-engine" },
     { "path": "../../packages/transcription" },
-    { "path": "../../packages/intelligence" }
+    { "path": "../../packages/intelligence" },
+    { "path": "../../packages/fumble-detection" }
   ],
   "include": ["src/**/*", "scripts/**/*"]
 }
