@@ -5,6 +5,7 @@ import {
   FumbleEvent,
   MeetingPrepBrief,
   ContextChunk,
+  MeetingOutcomeSummary,
 } from './meeting';
 
 export interface HudSettings {
@@ -50,6 +51,7 @@ export const IPC_CHANNELS = {
   MEETING_PAUSE: 'meeting:pause',
   MEETING_RESUME: 'meeting:resume',
   MEETING_STOP: 'meeting:stop',
+  MEETING_SAVE_OUTCOMES: 'meeting:save-outcomes',
   MEETING_DISCARD_SESSION: 'meeting:discard-session',
   MEETING_TRIGGER_FALLBACK: 'meeting:trigger-fallback',
   MEETING_RECOVER_ABANDONED_THOUGHT: 'meeting:recover-abandoned-thought',
@@ -105,6 +107,7 @@ export interface MeetingMemoryApi {
   pauseMeeting: () => Promise<MeetingState>;
   resumeMeeting: () => Promise<MeetingState>;
   stopMeeting: () => Promise<MeetingState>;
+  saveOutcomes: () => Promise<MeetingOutcomeSummary>;
   discardSession: () => Promise<boolean>;
   triggerFallback: () => Promise<Intervention | null>;
   recoverAbandonedThought: (thoughtId?: string) => Promise<Intervention | null>;

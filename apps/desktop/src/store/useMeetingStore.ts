@@ -1,5 +1,10 @@
 import { create } from 'zustand';
-import { MeetingState, Intervention, TranscriptTurn } from '@meeting-memory/shared';
+import {
+  MeetingState,
+  Intervention,
+  TranscriptTurn,
+  MeetingOutcomeSummary,
+} from '@meeting-memory/shared';
 import {
   WebSpeechProvider,
   MockTranscriptionProvider,
@@ -92,16 +97,20 @@ interface MeetingStoreState {
   state: MeetingState;
   activeCue: Intervention | null;
   isMicActive: boolean;
+  micError: string | null;
   currentTurn: TranscriptTurn | null;
   speechMetrics: SpeechMetrics | null;
   initSession: () => Promise<void>;
   setMeetingState: (state: MeetingState) => void;
   setActiveCue: (cue: Intervention | null) => void;
   dismissCue: () => void;
+  dismissMicError: () => void;
   toggleMicrophone: () => Promise<void>;
   simulateFumbleScenario: () => Promise<void>;
   triggerManualFallback: () => Promise<void>;
   recoverAbandonedThought: (thoughtId?: string) => Promise<void>;
+  stopMeeting: () => Promise<void>;
+  saveOutcomes: () => Promise<MeetingOutcomeSummary | null>;
   discardSession: () => Promise<void>;
 }
 
@@ -109,6 +118,7 @@ export const useMeetingStore = create<MeetingStoreState>((set, get) => ({
   state: initialPlaceholderState,
   activeCue: initialPlaceholderState.lastIntervention || null,
   isMicActive: true,
+  micError: null,
   currentTurn: null,
   speechMetrics: null,
 
@@ -164,6 +174,8 @@ export const useMeetingStore = create<MeetingStoreState>((set, get) => ({
 
   dismissCue: () => set({ activeCue: null }),
 
+  dismissMicError: () => set({ micError: null }),
+
   toggleMicrophone: async () => {
     const isCurrentlyActive = get().isMicActive;
     if (isCurrentlyActive) {
@@ -176,6 +188,7 @@ export const useMeetingStore = create<MeetingStoreState>((set, get) => ({
       }
       set({ isMicActive: false, currentTurn: null });
     } else {
+      set({ micError: null });
       if (WebSpeechProvider.isSupported()) {
         localSpeechProvider = new WebSpeechProvider();
       } else {
@@ -189,12 +202,71 @@ export const useMeetingStore = create<MeetingStoreState>((set, get) => ({
         }
       });
 
-      localSpeechProvider.start();
-      if (typeof window !== 'undefined' && window.meetingMemory) {
-        await window.meetingMemory.startTranscription();
+      localSpeechProvider.onError((err) => {
+        const msg = err instanceof Error ? err.message : String(err);
+        set({ micError: msg });
+      });
+
+      try {
+        localSpeechProvider.start();
+        if (typeof window !== 'undefined' && window.meetingMemory) {
+          await window.meetingMemory.startTranscription();
+        }
+        set({ isMicActive: true });
+      } catch (err) {
+        const msg = err instanceof Error ? err.message : String(err);
+        set({ micError: msg, isMicActive: false });
       }
-      set({ isMicActive: true });
     }
+  },
+
+  stopMeeting: async () => {
+    if (localSpeechProvider) {
+      localSpeechProvider.stop();
+      localSpeechProvider = null;
+    }
+    if (typeof window !== 'undefined' && window.meetingMemory) {
+      const newState = await window.meetingMemory.stopMeeting();
+      set({
+        state: newState,
+        isMicActive: false,
+        currentTurn: null,
+        activeCue: null,
+      });
+    } else {
+      set((prev) => ({
+        state: {
+          ...prev.state,
+          status: 'ended',
+          recentTranscript: [],
+          activeThought: undefined,
+          lastIntervention: undefined,
+        },
+        isMicActive: false,
+        currentTurn: null,
+        activeCue: null,
+      }));
+    }
+  },
+
+  saveOutcomes: async (): Promise<MeetingOutcomeSummary | null> => {
+    if (typeof window !== 'undefined' && window.meetingMemory) {
+      return window.meetingMemory.saveOutcomes();
+    }
+    const st = get().state;
+    return {
+      meetingId: st.meetingId,
+      title: st.title,
+      objective: st.objective,
+      endedAt: Date.now(),
+      completedAgendaItems: (st.agenda || [])
+        .filter((a) => a.status === 'completed')
+        .map((a) => a.title),
+      keyPointsCovered: (st.userClaims || []).map((c) => c.text),
+      answeredQuestions: (st.answeredQuestions || []).map((q) => q.questionText),
+      unresolvedQuestions: (st.unresolvedQuestions || []).map((q) => q.questionText),
+      markdownSummary: `# Meeting Outcomes: ${st.title}\n\n## Covered Agenda Items\n${st.coveredItems.join('\n')}`,
+    };
   },
 
   simulateFumbleScenario: async () => {
@@ -234,6 +306,7 @@ export const useMeetingStore = create<MeetingStoreState>((set, get) => ({
     set({
       activeCue: null,
       isMicActive: false,
+      micError: null,
       currentTurn: null,
       speechMetrics: null,
       state: {

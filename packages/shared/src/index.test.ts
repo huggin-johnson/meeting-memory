@@ -33,16 +33,27 @@ describe('Shared Package Foundations', () => {
     expect(IPC_CHANNELS.ON_INTERVENTION_UPDATE).toBe('meeting:intervention-updated');
   });
 
-  it('redacts sensitive fields in SafeLogger', () => {
+  it('redacts sensitive speech and auth fields in SafeLogger', () => {
     const logger = new SafeLogger({ level: 'debug' });
-    // Verify privacy redaction logic works without throwing
-    expect(() => {
-      logger.info('Test event', {
-        meetingId: 'm-123',
-        transcript: 'sensitive user speech turn',
-        userApiKey: 'secret_key_123',
-      });
-    }).not.toThrow();
+    const sanitized = (
+      logger as unknown as { sanitize: (d: unknown) => Record<string, unknown> }
+    ).sanitize({
+      meetingId: 'm-123',
+      transcript: 'sensitive user speech turn',
+      utterance: 'private utterance',
+      speechText: 'raw speech',
+      rawText: 'confidential slide content',
+      userApiKey: 'secret_key_123',
+      safeMetric: 42,
+    });
+
+    expect(sanitized.meetingId).toBe('m-123');
+    expect(sanitized.transcript).toBe('[REDACTED_FOR_PRIVACY]');
+    expect(sanitized.utterance).toBe('[REDACTED_FOR_PRIVACY]');
+    expect(sanitized.speechText).toBe('[REDACTED_FOR_PRIVACY]');
+    expect(sanitized.rawText).toBe('[REDACTED_FOR_PRIVACY]');
+    expect(sanitized.userApiKey).toBe('[REDACTED_FOR_PRIVACY]');
+    expect(sanitized.safeMetric).toBe(42);
   });
 
   it('validates MeetingState structure contract', () => {

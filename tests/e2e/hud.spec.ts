@@ -117,6 +117,35 @@ test.describe('Meeting Memory HUD E2E Verification', () => {
     const cueHeader = window.locator('text=YOU WERE SAYING...');
     await expect(cueHeader.first()).toBeVisible({ timeout: 10000 });
 
+    // End meeting via header button
+    const endMeetingBtn = window.locator('button[title="End Meeting"]');
+    await expect(endMeetingBtn.first()).toBeVisible();
+    await endMeetingBtn.click();
+
+    // Verify canonical End Meeting prompt appears
+    const endMeetingHeader = window.locator('text=Meeting ended.');
+    await expect(endMeetingHeader.first()).toBeVisible({ timeout: 5000 });
+
+    const discardedNotice = window.locator('text=Your live meeting data has been discarded.');
+    await expect(discardedNotice.first()).toBeVisible({ timeout: 5000 });
+
+    // Click "Save selected outcomes"
+    const saveOutcomesBtn = window.locator('button:has-text("Save selected outcomes")');
+    await expect(saveOutcomesBtn.first()).toBeVisible();
+    await saveOutcomesBtn.click();
+
+    // Verify feedback message
+    const copiedMsg = window.locator('text=Outcomes copied to clipboard');
+    await expect(copiedMsg.first()).toBeVisible({ timeout: 5000 });
+
+    // Click "Discard everything"
+    const discardBtn = window.locator('button:has-text("Discard everything")');
+    await expect(discardBtn.first()).toBeVisible();
+    await discardBtn.click();
+
+    // Verify modal is dismissed
+    await expect(endMeetingHeader).not.toBeVisible({ timeout: 5000 });
+
     await electronApp.close();
   });
 });

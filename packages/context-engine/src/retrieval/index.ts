@@ -203,103 +203,113 @@ export class ContextRetrievalEngine {
     }
   }
 
-  public query(query: RetrievalQuery): GroundedRetrievalResult {
-    const topK = query.topK ?? 3;
-    const minScore = query.minScore ?? 0.1;
+  public query(query: RetrievalQuery, timeoutMs = 150): GroundedRetrievalResult {
+    const startTime = Date.now();
+    try {
+      const topK = query.topK ?? 3;
+      const minScore = query.minScore ?? 0.1;
 
-    // Weight different query facets per PRD hierarchy:
-    // 1. active thought claim/topic (high weight)
-    // 2. current topic / recent speech (medium weight)
-    // 3. agenda item (supporting weight)
-    const activeThoughtTokens = tokenize(
-      `${query.activeThoughtClaim || ''} ${query.activeThoughtTopic || ''}`,
-    );
-    const contextTokens = tokenize(`${query.currentTopic || ''} ${query.recentSpeech || ''}`);
-    const agendaTokens = tokenize(query.agendaItemTitle || '');
+      // Weight different query facets per PRD hierarchy:
+      // 1. active thought claim/topic (high weight)
+      // 2. current topic / recent speech (medium weight)
+      // 3. agenda item (supporting weight)
+      const activeThoughtTokens = tokenize(
+        `${query.activeThoughtClaim || ''} ${query.activeThoughtTopic || ''}`,
+      );
+      const contextTokens = tokenize(`${query.currentTopic || ''} ${query.recentSpeech || ''}`);
+      const agendaTokens = tokenize(query.agendaItemTitle || '');
 
-    const queryTokens = Array.from(
-      new Set([...activeThoughtTokens, ...contextTokens, ...agendaTokens]),
-    );
+      const queryTokens = Array.from(
+        new Set([...activeThoughtTokens, ...contextTokens, ...agendaTokens]),
+      );
 
-    if (queryTokens.length === 0 || this.chunks.length === 0) {
-      return { matches: [], supportingFacts: [], sourceIds: [] };
-    }
+      if (queryTokens.length === 0 || this.chunks.length === 0) {
+        return { matches: [], supportingFacts: [], sourceIds: [] };
+      }
 
-    const scoredMatches: RetrievalMatch[] = [];
+      const scoredMatches: RetrievalMatch[] = [];
 
-    for (const chunk of this.chunks) {
-      const chunkTokenList = this.chunkTokens.get(chunk.id) || [];
-      const chunkTokenSet = new Set(chunkTokenList);
-
-      let score = 0;
-      const matchedTerms: string[] = [];
-
-      for (const token of queryTokens) {
-        if (chunkTokenSet.has(token)) {
-          matchedTerms.push(token);
-          const idf = this.idfMap.get(token) || 1.0;
-
-          let weight = 1.0;
-          if (activeThoughtTokens.includes(token)) weight = 2.5;
-          else if (contextTokens.includes(token)) weight = 1.5;
-
-          score += idf * weight;
+      for (const chunk of this.chunks) {
+        // Safe timeout guard (e.g. 150ms limit) to prevent UI or main process lag
+        if (Date.now() - startTime > timeoutMs) {
+          break;
         }
-      }
 
-      // Bonus if chunk topic matches current topic
-      if (
-        query.currentTopic &&
-        chunk.topic &&
-        chunk.topic.toLowerCase().includes(query.currentTopic.toLowerCase())
-      ) {
-        score += 2.0;
-      }
+        const chunkTokenList = this.chunkTokens.get(chunk.id) || [];
+        const chunkTokenSet = new Set(chunkTokenList);
 
-      if (score >= minScore) {
-        scoredMatches.push({ chunk, score, matchedTerms });
-      }
-    }
+        let score = 0;
+        const matchedTerms: string[] = [];
 
-    scoredMatches.sort((a, b) => b.score - a.score);
-    const topMatches = scoredMatches.slice(0, topK);
+        for (const token of queryTokens) {
+          if (chunkTokenSet.has(token)) {
+            matchedTerms.push(token);
+            const idf = this.idfMap.get(token) || 1.0;
 
-    // Extract supporting facts associated with the winning chunks
-    const sourceIds = Array.from(new Set(topMatches.map((m) => m.chunk.id)));
-    const supportingFacts: string[] = [];
+            let weight = 1.0;
+            if (activeThoughtTokens.includes(token)) weight = 2.5;
+            else if (contextTokens.includes(token)) weight = 1.5;
 
-    for (const match of topMatches) {
-      // Check pre-extracted facts that reference this chunk or have overlapping keywords
-      for (const fact of this.facts) {
-        if (fact.sourceId === match.chunk.id) {
-          supportingFacts.push(fact.text);
-        } else {
-          const factTokens = tokenize(fact.text);
-          const hasOverlap = match.matchedTerms.some((t) => factTokens.includes(t));
-          if (hasOverlap && !supportingFacts.includes(fact.text)) {
-            supportingFacts.push(fact.text);
+            score += idf * weight;
           }
         }
+
+        // Bonus if chunk topic matches current topic
+        if (
+          query.currentTopic &&
+          chunk.topic &&
+          chunk.topic.toLowerCase().includes(query.currentTopic.toLowerCase())
+        ) {
+          score += 2.0;
+        }
+
+        if (score >= minScore) {
+          scoredMatches.push({ chunk, score, matchedTerms });
+        }
       }
 
-      // If no pre-extracted facts matched, extract short glanceable bullet sentences from chunk
-      if (supportingFacts.length === 0) {
-        const sentences = match.chunk.text
-          .split(/[\n.]/)
-          .map((s) => s.trim())
-          .filter((s) => s.length > 5 && s.length < 80);
-        supportingFacts.push(...sentences.slice(0, 3));
+      scoredMatches.sort((a, b) => b.score - a.score);
+      const topMatches = scoredMatches.slice(0, topK);
+
+      // Extract supporting facts associated with the winning chunks
+      const sourceIds = Array.from(new Set(topMatches.map((m) => m.chunk.id)));
+      const supportingFacts: string[] = [];
+
+      for (const match of topMatches) {
+        // Check pre-extracted facts that reference this chunk or have overlapping keywords
+        for (const fact of this.facts) {
+          if (fact.sourceId === match.chunk.id) {
+            supportingFacts.push(fact.text);
+          } else {
+            const factTokens = tokenize(fact.text);
+            const hasOverlap = match.matchedTerms.some((t) => factTokens.includes(t));
+            if (hasOverlap && !supportingFacts.includes(fact.text)) {
+              supportingFacts.push(fact.text);
+            }
+          }
+        }
+
+        // If no pre-extracted facts matched, extract short glanceable bullet sentences from chunk
+        if (supportingFacts.length === 0) {
+          const sentences = match.chunk.text
+            .split(/[\n.]/)
+            .map((s) => s.trim())
+            .filter((s) => s.length > 5 && s.length < 80);
+          supportingFacts.push(...sentences.slice(0, 3));
+        }
       }
+
+      // Deduplicate and limit supporting points to 3 for glanceable HUD display
+      const uniquePoints = Array.from(new Set(supportingFacts)).slice(0, 3);
+
+      return {
+        matches: topMatches,
+        supportingFacts: uniquePoints,
+        sourceIds,
+        bestTopic: topMatches[0]?.chunk.topic,
+      };
+    } catch {
+      return { matches: [], supportingFacts: [], sourceIds: [] };
     }
-
-    // Deduplicate and limit supporting points to 3 for glanceable HUD display
-    const uniquePoints = Array.from(new Set(supportingFacts)).slice(0, 3);
-
-    return {
-      matches: topMatches,
-      supportingFacts: uniquePoints,
-      sourceIds,
-      bestTopic: topMatches[0]?.chunk.topic,
-    };
   }
 }

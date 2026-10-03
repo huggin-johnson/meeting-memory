@@ -71,6 +71,7 @@ export class WebSpeechProvider implements TranscriptionProvider {
   private activeTurnId: string | null = null;
   private activeTurnStartTime: number = Date.now();
   private restartTimeout: ReturnType<typeof setTimeout> | null = null;
+  private retryCount = 0;
 
   public static isSupported(): boolean {
     if (typeof window === 'undefined') return false;
@@ -188,6 +189,7 @@ export class WebSpeechProvider implements TranscriptionProvider {
       this.recognition.maxAlternatives = this.config.maxAlternatives ?? 1;
 
       this.recognition.onstart = () => {
+        this.retryCount = 0;
         this._status = 'listening';
         this.notifyStatus();
       };
@@ -218,7 +220,38 @@ export class WebSpeechProvider implements TranscriptionProvider {
           return;
         }
 
-        // Halt auto-restart on network or fatal speech errors
+        // Actionable error for permission denials
+        if (event.error === 'not-allowed' || event.error === 'service-not-allowed') {
+          this._shouldBeListening = false;
+          this.notifyError(
+            'Microphone permission denied. Please grant microphone access in system settings.',
+          );
+          return;
+        }
+
+        // Actionable error for hardware capture failures
+        if (event.error === 'audio-capture') {
+          this._shouldBeListening = false;
+          this.notifyError(
+            'Microphone capture failed. Please check that your audio input device is connected.',
+          );
+          return;
+        }
+
+        // Resilient backoff reconnect for transient network or aborted errors
+        if ((event.error === 'network' || event.error === 'aborted') && this._shouldBeListening) {
+          if (this.retryCount < 3) {
+            this.retryCount++;
+            this.restartTimeout = setTimeout(() => {
+              if (this._shouldBeListening) {
+                this.initRecognition();
+              }
+            }, 1000 * this.retryCount);
+            return;
+          }
+        }
+
+        // Halt auto-restart on fatal speech errors
         this._shouldBeListening = false;
         if (this.restartTimeout) {
           clearTimeout(this.restartTimeout);

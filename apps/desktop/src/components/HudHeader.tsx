@@ -11,6 +11,8 @@ import {
   Mic,
   MicOff,
   Play,
+  PhoneOff,
+  ShieldCheck,
 } from 'lucide-react';
 import { useHudStore } from '../store/useHudStore';
 import { useMeetingStore } from '../store/useMeetingStore';
@@ -26,8 +28,14 @@ export const HudHeader: React.FC = () => {
     setShowDebugPanel,
   } = useHudStore();
 
-  const { state, isMicActive, toggleMicrophone, simulateFumbleScenario, triggerManualFallback } =
-    useMeetingStore();
+  const {
+    state,
+    isMicActive,
+    toggleMicrophone,
+    simulateFumbleScenario,
+    triggerManualFallback,
+    stopMeeting,
+  } = useMeetingStore();
 
   const handleMinimize = () => {
     if (typeof window !== 'undefined' && window.meetingMemory) {
@@ -46,10 +54,20 @@ export const HudHeader: React.FC = () => {
       {/* Left: Status Indicator & Title */}
       <div className="flex items-center space-x-2">
         <span className="relative flex h-2 w-2">
-          <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-75"></span>
-          <span className="relative inline-flex rounded-full h-2 w-2 bg-emerald-500"></span>
+          {state.status !== 'ended' && (
+            <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-75"></span>
+          )}
+          <span
+            className={`relative inline-flex rounded-full h-2 w-2 ${
+              state.status === 'ended' ? 'bg-slate-500' : 'bg-emerald-500'
+            }`}
+          ></span>
         </span>
-        <span className="text-[10px] font-semibold tracking-wider uppercase text-emerald-400">
+        <span
+          className={`text-[10px] font-semibold tracking-wider uppercase ${
+            state.status === 'ended' ? 'text-slate-400' : 'text-emerald-400'
+          }`}
+        >
           {state.status === 'listening' ? 'LISTENING' : state.status.toUpperCase()}
         </span>
         <span className="text-white/20 text-xs">|</span>
@@ -60,6 +78,14 @@ export const HudHeader: React.FC = () => {
 
       {/* Right: Controls (No-drag) */}
       <div className="app-no-drag flex items-center space-x-1 text-slate-400">
+        {/* Privacy Assurance Indicator */}
+        <span
+          title="Private & Ephemeral — Zero Audio Persisted"
+          className="p-1 text-emerald-400/80 cursor-help"
+        >
+          <ShieldCheck className="w-3.5 h-3.5" />
+        </span>
+
         {/* Setup New Meeting / Context Brief */}
         <button
           onClick={() => setShowMeetingSetupModal(true)}
@@ -99,6 +125,17 @@ export const HudHeader: React.FC = () => {
         >
           <Play className="w-3.5 h-3.5" />
         </button>
+
+        {/* End Meeting Button */}
+        {state.status !== 'ended' && (
+          <button
+            onClick={stopMeeting}
+            title="End Meeting"
+            className="p-1 rounded text-rose-400 hover:bg-rose-950/40 hover:text-rose-300 transition"
+          >
+            <PhoneOff className="w-3.5 h-3.5" />
+          </button>
+        )}
 
         {/* Debug Panel Toggle */}
         <button
