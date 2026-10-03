@@ -128,6 +128,28 @@ importers:
         specifier: ^5.7.2
         version: 5.9.3
 
+  packages/fumble-detection:
+    dependencies:
+      '@meeting-memory/context-engine':
+        specifier: workspace:*
+        version: link:../context-engine
+      '@meeting-memory/intelligence':
+        specifier: workspace:*
+        version: link:../intelligence
+      '@meeting-memory/shared':
+        specifier: workspace:*
+        version: link:../shared
+      '@meeting-memory/transcription':
+        specifier: workspace:*
+        version: link:../transcription
+    devDependencies:
+      rimraf:
+        specifier: ^6.0.1
+        version: 6.1.3
+      typescript:
+        specifier: ^5.7.2
+        version: 5.9.3
+
   packages/intelligence:
     dependencies:
       '@meeting-memory/context-engine':

@@ -30,6 +30,7 @@ export const DebugPanel: React.FC = () => {
         <button
           onClick={() => setShowDebugPanel(false)}
           className="text-slate-400 hover:text-white p-0.5 rounded"
+          title="Close Debug Monitor"
         >
           <X className="w-3.5 h-3.5" />
         </button>
@@ -211,7 +212,10 @@ export const DebugPanel: React.FC = () => {
                 <span className="text-amber-300">{detectedFumble.signals.fillerDensity}</span>
               </div>
               <div>
-                Incomplete: <span className="text-red-300">HIGH</span>
+                Incomplete:{' '}
+                <span className="text-red-300">
+                  {detectedFumble.signals.sentenceIncompleteness >= 0.6 ? 'HIGH' : 'LOW'}
+                </span>
               </div>
               <div>
                 Restart:{' '}

@@ -170,18 +170,26 @@ export class MockTranscriptionProvider implements TranscriptionProvider {
    * "The reason we chose Algolia was..." -> pause / fillers -> "uh basically so..."
    */
   public async simulateCanonicalFumble(): Promise<void> {
-    await this.simulateStream([
+    const t0 = Date.now();
+    this.emitTurn(
       {
         text: 'The reason we chose Algolia was',
-        delayMs: 10,
+        startTime: t0,
+        endTime: t0 + 1500,
         isFinal: true,
       },
+      true,
+    );
+    await new Promise((resolve) => setTimeout(resolve, 150));
+    this.emitTurn(
       {
         text: 'uh basically so',
-        delayMs: 200,
+        startTime: t0 + 4700,
+        endTime: t0 + 5500,
         isFinal: true,
       },
-    ]);
+      true,
+    );
   }
 
   private notifyStatus(): void {

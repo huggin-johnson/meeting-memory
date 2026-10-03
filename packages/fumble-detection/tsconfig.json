@@ -1,0 +1,22 @@
+{
+  "extends": "../../tsconfig.base.json",
+  "compilerOptions": {
+    "outDir": "./dist",
+    "rootDir": "./src",
+    "composite": true,
+    "paths": {
+      "@meeting-memory/shared": ["../shared/dist/index.d.ts"],
+      "@meeting-memory/context-engine": ["../context-engine/dist/index.d.ts"],
+      "@meeting-memory/transcription": ["../transcription/dist/index.d.ts"],
+      "@meeting-memory/intelligence": ["../intelligence/dist/index.d.ts"]
+    }
+  },
+  "references": [
+    { "path": "../shared" },
+    { "path": "../context-engine" },
+    { "path": "../transcription" },
+    { "path": "../intelligence" }
+  ],
+  "include": ["src/**/*"],
+  "exclude": ["src/**/*.test.ts"]
+}
