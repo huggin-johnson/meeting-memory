@@ -150,10 +150,13 @@ export interface MeetingPrepBrief {
 
 export interface MeetingOutcomeSummary {
   meetingId: string;
+  title: string;
+  objective?: string;
   endedAt: number;
   completedAgendaItems: string[];
   keyPointsCovered: string[];
   answeredQuestions: string[];
   unresolvedQuestions: string[];
   savedNotes?: string;
+  markdownSummary: string;
 }

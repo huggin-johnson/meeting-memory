@@ -85,4 +85,32 @@ describe('Desktop Meeting State Store', () => {
     expect(useMeetingStore.getState().activeCue).toBeNull();
     expect(useMeetingStore.getState().currentTurn).toBeNull();
   });
+
+  it('transitions state to ended on stopMeeting() and clears active thoughts and transcripts', async () => {
+    await useMeetingStore.getState().stopMeeting();
+    const meetingState = useMeetingStore.getState().state;
+    expect(meetingState.status).toBe('ended');
+    expect(meetingState.recentTranscript).toHaveLength(0);
+    expect(meetingState.activeThought).toBeUndefined();
+    expect(useMeetingStore.getState().activeCue).toBeNull();
+  });
+
+  it('generates structured MeetingOutcomeSummary without raw speech or audio on saveOutcomes()', async () => {
+    const outcomes = await useMeetingStore.getState().saveOutcomes();
+    expect(outcomes).toBeDefined();
+    expect(outcomes?.title).toBeDefined();
+    expect(outcomes?.completedAgendaItems).toBeInstanceOf(Array);
+    expect(outcomes?.markdownSummary).toContain('Meeting Outcomes');
+    const outcomesRecord = outcomes as unknown as Record<string, unknown>;
+    expect(outcomesRecord.transcript).toBeUndefined();
+    expect(outcomesRecord.audio).toBeUndefined();
+  });
+
+  it('manages micError and dismisses it cleanly', () => {
+    useMeetingStore.setState({ micError: 'Microphone access denied' });
+    expect(useMeetingStore.getState().micError).toBe('Microphone access denied');
+
+    useMeetingStore.getState().dismissMicError();
+    expect(useMeetingStore.getState().micError).toBeNull();
+  });
 });

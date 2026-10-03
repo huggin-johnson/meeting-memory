@@ -10,6 +10,7 @@ import {
   MeetingPrepBrief,
   ContextChunk,
   CreateMeetingRequest,
+  MeetingOutcomeSummary,
 } from '@meeting-memory/shared';
 
 const api: MeetingMemoryApi = {
@@ -52,6 +53,9 @@ const api: MeetingMemoryApi = {
   resumeMeeting: (): Promise<MeetingState> => ipcRenderer.invoke(IPC_CHANNELS.MEETING_RESUME),
 
   stopMeeting: (): Promise<MeetingState> => ipcRenderer.invoke(IPC_CHANNELS.MEETING_STOP),
+
+  saveOutcomes: (): Promise<MeetingOutcomeSummary> =>
+    ipcRenderer.invoke(IPC_CHANNELS.MEETING_SAVE_OUTCOMES),
 
   discardSession: (): Promise<boolean> => ipcRenderer.invoke(IPC_CHANNELS.MEETING_DISCARD_SESSION),
 

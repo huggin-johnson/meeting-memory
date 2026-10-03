@@ -9,7 +9,7 @@ import {
   BookOpen,
   Sparkles,
 } from 'lucide-react';
-import { MeetingPrepBrief } from '@meeting-memory/shared';
+import { MeetingPrepBrief, logger } from '@meeting-memory/shared';
 import { useMeetingStore } from '../store/useMeetingStore';
 
 interface Props {
@@ -66,8 +66,7 @@ export const MeetingSetupModal: React.FC<Props> = ({ isOpen, onClose }) => {
         setStep('brief');
       }
     } catch (err) {
-      // eslint-disable-next-line no-console
-      console.error('Failed to prepare meeting:', err);
+      logger.error('Failed to prepare meeting:', err);
     } finally {
       setIsLoading(false);
     }

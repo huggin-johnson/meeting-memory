@@ -11,6 +11,7 @@ import {
   CreateMeetingRequest,
   AgendaItem,
   TranscriptTurn,
+  MeetingOutcomeSummary,
   logger,
 } from '@meeting-memory/shared';
 import {
@@ -190,6 +191,51 @@ async function parseSingleFile(filePath: string): Promise<ParsedDocument> {
   return parseText(buffer.toString('utf-8'), fileName, 'txt');
 }
 
+export function buildMeetingOutcomeSummary(state: MeetingState): MeetingOutcomeSummary {
+  const completedAgendaItems = (state.agenda || [])
+    .filter((item) => item.status === 'completed')
+    .map((item) => item.title);
+
+  const keyPointsCovered = (state.userClaims || []).map((claim) => claim.text);
+  const answeredQuestions = (state.answeredQuestions || []).map((q) => q.questionText);
+  const unresolvedQuestions = (state.unresolvedQuestions || []).map((q) => q.questionText);
+
+  const markdownSummary = [
+    `# Meeting Outcomes: ${state.title}`,
+    state.objective ? `**Objective:** ${state.objective}` : '',
+    `**Ended At:** ${new Date().toLocaleString()}`,
+    '\n## Covered Agenda Items',
+    completedAgendaItems.length > 0
+      ? completedAgendaItems.map((item) => `- ${item}`).join('\n')
+      : '- (No agenda items marked completed)',
+    '\n## Key Decisions & Claims',
+    keyPointsCovered.length > 0
+      ? keyPointsCovered.map((pt) => `- ${pt}`).join('\n')
+      : '- (No explicit claims recorded)',
+    '\n## Answered Questions',
+    answeredQuestions.length > 0 ? answeredQuestions.map((q) => `- ${q}`).join('\n') : '- (None)',
+    unresolvedQuestions.length > 0
+      ? `\n## Open / Unresolved Questions\n${unresolvedQuestions.map((q) => `- ${q}`).join('\n')}`
+      : '',
+    '\n---',
+    '_Privacy Notice: All raw speech audio and verbatim transcripts were automatically discarded upon meeting completion._',
+  ]
+    .filter(Boolean)
+    .join('\n');
+
+  return {
+    meetingId: state.meetingId,
+    title: state.title,
+    objective: state.objective,
+    endedAt: Date.now(),
+    completedAgendaItems,
+    keyPointsCovered,
+    answeredQuestions,
+    unresolvedQuestions,
+    markdownSummary,
+  };
+}
+
 export function registerIpcHandlers(): void {
   // HUD Window controls
   ipcMain.handle(IPC_CHANNELS.HUD_SET_ALWAYS_ON_TOP, (_event, enabled: boolean) => {
@@ -361,19 +407,56 @@ export function registerIpcHandlers(): void {
   });
 
   ipcMain.handle(IPC_CHANNELS.MEETING_STOP, (): MeetingState => {
+    // Preserve outcome points before wiping ephemeral turns
     currentMeetingState = {
       ...currentMeetingState,
       status: 'ended',
     };
+    // Immediately purge live audio, speech turns, and active thoughts per P7
+    sessionTranscriptBuffer.clear();
+    currentIntelligenceEngine.clearSession();
+    currentInterventionEngine.clear();
+    currentMeetingState.recentTranscript = [];
+    currentMeetingState.activeThought = undefined;
+    currentMeetingState.detectedFumble = undefined;
+    currentMeetingState.lastIntervention = undefined;
+
     broadcastMeetingState(currentMeetingState);
+    broadcastIntervention(null);
+    logger.info('Meeting ended. Live speech audio and transcripts discarded per ephemeral policy.');
     return currentMeetingState;
   });
 
+  ipcMain.handle(IPC_CHANNELS.MEETING_SAVE_OUTCOMES, (): MeetingOutcomeSummary => {
+    return buildMeetingOutcomeSummary(currentMeetingState);
+  });
+
   ipcMain.handle(IPC_CHANNELS.MEETING_DISCARD_SESSION, (): boolean => {
-    // Ephemeral discard - wipe live session data per P7
+    // Ephemeral discard - wipe all session state, active document chunks, and models
     currentIntelligenceEngine.clearSession();
     currentInterventionEngine.clear();
-    currentMeetingState = currentIntelligenceEngine.getState();
+    sessionTranscriptBuffer.clear();
+    activeChunks = [];
+    currentRetrievalEngine = new ContextRetrievalEngine();
+    currentPrepBrief = null;
+    currentMeetingState = {
+      ...currentIntelligenceEngine.getState(),
+      status: 'idle',
+      title: 'MEETING MEMORY',
+      objective: '',
+      agenda: [],
+      coveredItems: [],
+      remainingItems: [],
+      recentTranscript: [],
+      importantFacts: [],
+      userClaims: [],
+      unresolvedQuestions: [],
+      answeredQuestions: [],
+      abandonedThoughts: [],
+      activeThought: undefined,
+      detectedFumble: undefined,
+      lastIntervention: undefined,
+    };
     broadcastMeetingState(currentMeetingState);
     broadcastIntervention(null);
     logger.info('Live meeting session data discarded per ephemeral privacy policy');
@@ -408,6 +491,13 @@ export function registerIpcHandlers(): void {
   ipcMain.handle(
     IPC_CHANNELS.MEETING_PARSE_DOCUMENT,
     async (_event, filePath: string): Promise<ContextChunk[]> => {
+      if (!filePath || typeof filePath !== 'string') {
+        throw new Error('Invalid file path provided');
+      }
+      const ext = path.extname(filePath).toLowerCase();
+      if (!['.pdf', '.pptx', '.md', '.txt'].includes(ext)) {
+        throw new Error(`Unsupported document extension: ${ext}`);
+      }
       const doc = await parseSingleFile(filePath);
       return chunkDocument(doc);
     },
@@ -416,7 +506,12 @@ export function registerIpcHandlers(): void {
   ipcMain.handle(
     IPC_CHANNELS.MEETING_ADD_CONTEXT_TEXT,
     async (_event, text: string, sourceName = 'notes.md'): Promise<ContextChunk[]> => {
-      const doc = parseMarkdown(text, sourceName);
+      if (typeof text !== 'string') {
+        throw new Error('Invalid text payload');
+      }
+      // Cap at 500KB to prevent memory exhaustion
+      const safeText = text.slice(0, 500000);
+      const doc = parseMarkdown(safeText, sourceName);
       return chunkDocument(doc);
     },
   );
@@ -458,9 +553,7 @@ export function registerIpcHandlers(): void {
     // 1. Calculate pause duration from previous turn before adding this turn
     const recentTurns = sessionTranscriptBuffer.getRecentTurns(5);
     const previousTurn = recentTurns[recentTurns.length - 1];
-    const pauseDurationMs = previousTurn
-      ? Math.max(0, turn.startTime - previousTurn.endTime)
-      : 0;
+    const pauseDurationMs = previousTurn ? Math.max(0, turn.startTime - previousTurn.endTime) : 0;
 
     // 2. Auto-dismissal check: if user resumes fluent speech, dismiss active cue
     if (currentMeetingState.lastIntervention) {

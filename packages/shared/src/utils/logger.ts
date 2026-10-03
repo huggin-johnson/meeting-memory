@@ -46,6 +46,9 @@ export class SafeLogger {
       if (
         lowerKey.includes('transcript') ||
         lowerKey.includes('audio') ||
+        lowerKey.includes('utterance') ||
+        lowerKey.includes('speech') ||
+        lowerKey.includes('rawtext') ||
         lowerKey.includes('token') ||
         lowerKey.includes('key') ||
         lowerKey.includes('secret') ||
